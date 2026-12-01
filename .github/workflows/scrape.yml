@@ -22,24 +22,13 @@ jobs:
     outputs:
       matrix: ${{ steps.make.outputs.matrix }}
     steps:
+      - uses: actions/checkout@v4
       - id: make
         env:
           START: ${{ inputs.start }}
           END: ${{ inputs.end }}
           CHUNK: ${{ inputs.chunk_days }}
-        run: |
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import datetime as dt, json, os
-          s = dt.date.fromisoformat(os.environ["START"])
-          e = dt.date.fromisoformat(os.environ["END"])
-          n = int(os.environ["CHUNK"])
-          inc = []
-          while s <= e:
-              c_end = min(s + dt.timedelta(days=n - 1), e)
-              inc.append({"start": s.isoformat(), "end": c_end.isoformat()})
-              s = c_end + dt.timedelta(days=1)
-          print("matrix=" + json.dumps({"include": inc}))
-          PY
+        run: python3 plan_chunks.py
 
   scrape:
     needs: plan
