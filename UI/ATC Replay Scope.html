@@ -1,0 +1,956 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ATC Replay Scope</title>
+<style>
+:root {
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  color-scheme: light;
+  --bg: #e9edf2; --panel: #ffffff; --panel2: #f1f4f8; --text: #18212c; --muted: #586679;
+  --line: #cfd7e1; --accent: #0b64c8; --accent-text: #ffffff; --bad: #c62828; --amber: #a86400;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0d1319; --panel: #161f29; --panel2: #1c2833; --text: #e4ebf3; --muted: #93a2b4;
+    --line: #2a3745; --accent: #4da3ff; --accent-text: #06121f; --bad: #ff6b6b; --amber: #ffb84d;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d1319; --panel: #161f29; --panel2: #1c2833; --text: #e4ebf3; --muted: #93a2b4;
+  --line: #2a3745; --accent: #4da3ff; --accent-text: #06121f; --bad: #ff6b6b; --amber: #ffb84d;
+}
+html { height: 100%; scroll-padding-top: env(safe-area-inset-top, 0px); }
+body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+* { box-sizing: border-box; }
+.app { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.top { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--panel);
+  border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.top h1 { font-size: 15px; margin: 0 6px 0 0; letter-spacing: .02em; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 12px;
+  border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 6px;
+  font: inherit; cursor: pointer; min-height: 32px; }
+.btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+.btn:hover { filter: brightness(1.08); }
+.grow { flex: 1; }
+#status { color: var(--muted); font-size: 12.5px; max-width: 100%; overflow-wrap: anywhere; }
+#status.bad { color: var(--bad); font-weight: 600; }
+#clock { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 600; }
+.main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 340px; }
+.scopewrap { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.stage { position: relative; flex: 1; min-height: 240px; background: #081018; overflow: hidden; }
+#scope { display: block; touch-action: none; cursor: crosshair; }
+.hud { position: absolute; pointer-events: none; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
+.hud.tl { top: 8px; left: 8px; display: flex; gap: 6px; flex-wrap: wrap; max-width: 70%; }
+.hud.br { bottom: 6px; right: 10px; color: #9fb7c6; }
+.chip { padding: 3px 8px; border-radius: 4px; background: rgba(0,0,0,.55); color: #ddd; border: 1px solid #456; }
+.chip.bad { color: #fff; background: #b3202a; border-color: #ff6b6b; }
+.zoom { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; }
+.zoom button { width: 34px; height: 34px; border-radius: 6px; border: 1px solid #36505f; background: rgba(12,26,36,.85);
+  color: #d6e6f0; font-size: 18px; cursor: pointer; }
+.empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; text-align: center; padding: 24px; color: #b9cad6; }
+.empty h2 { margin: 0; font-size: 18px; color: #e6f1f8; }
+.empty p { margin: 0; max-width: 460px; font-size: 13.5px; }
+.bar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--panel);
+  border-top: 1px solid var(--line); flex-wrap: wrap; }
+.bar .btn { min-width: 38px; }
+.bar input[type=range] { flex: 1; min-width: 140px; }
+.bar select { min-height: 32px; }
+#timeLabel { font-family: ui-monospace, Menlo, Consolas, monospace; min-width: 66px; text-align: right; }
+.side { overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); min-height: 0; }
+.side details { border-bottom: 1px solid var(--line); }
+.side summary { cursor: pointer; padding: 10px 12px; font-weight: 600; display: flex; justify-content: space-between; }
+.side .body { padding: 2px 12px 12px; display: grid; gap: 8px; }
+.field { display: grid; gap: 3px; }
+.field label, .lab { font-size: 12px; color: var(--muted); }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+input[type=text], input[type=number], select { width: 100%; padding: 5px 8px; border: 1px solid var(--line);
+  background: var(--panel2); color: var(--text); border-radius: 6px; font: inherit; min-height: 32px; }
+input[type=range] { width: 100%; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+.flrow { display: grid; grid-template-columns: 1fr 64px; gap: 8px; align-items: center; }
+#flText { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 600; }
+dl.kv { display: grid; grid-template-columns: 92px 1fr; gap: 4px 8px; margin: 0; }
+dl.kv dt { color: var(--muted); font-size: 12px; align-self: center; }
+dl.kv dd { margin: 0; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; overflow-wrap: anywhere; }
+#dCall { font-size: 18px; font-weight: 700; }
+.bad { color: var(--bad); font-weight: 700; }
+.muted { color: var(--muted); font-size: 12.5px; }
+#prof { width: 100%; height: 96px; border-radius: 6px; border: 1px solid var(--line); }
+.legend { display: flex; gap: 12px; font-size: 12px; color: var(--muted); }
+.legend i { display: inline-block; width: 18px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 4px; }
+.row { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left; padding: 5px 8px;
+  border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.row span { color: var(--muted); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; white-space: nowrap; }
+.row:hover { background: var(--panel2); }
+.row.sel { background: var(--panel2); outline: 1px solid var(--accent); }
+.row.red b { color: var(--bad); } .row.amber b { color: var(--amber); }
+#list, #alertList { max-height: 260px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
+#selectedBody:not([hidden]) { display: grid; gap: 8px; }
+.btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.help { font-size: 12px; color: var(--muted); }
+@media (max-width: 860px) {
+  html, body { height: auto; }
+  .app { height: auto; }
+  .main { display: block; }
+  .stage { height: 62vh; flex: none; }
+  .side { border-left: 0; overflow: visible; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <h1>ATC Replay Scope</h1>
+    <label class="btn primary">Open flights .parquet<input id="file" type="file" accept=".parquet" hidden></label>
+    <button class="btn" id="btnDemo" type="button">Demo traffic</button>
+    <label class="btn">Map outline (GeoJSON)<input id="mapfile" type="file" accept=".geojson,.json" hidden></label>
+    <span id="status">Open a flights file written by prepare_training_data.py, or try the demo.</span>
+    <span class="grow"></span>
+    <span id="clock">--- UTC</span>
+  </header>
+  <main class="main">
+    <section class="scopewrap">
+      <div class="stage" id="stage">
+        <canvas id="scope"></canvas>
+        <div class="hud tl" id="hudAlert"></div>
+        <div class="hud br" id="hudCursor"></div>
+        <div class="zoom">
+          <button id="zin" type="button" aria-label="Zoom in">+</button>
+          <button id="zout" type="button" aria-label="Zoom out">−</button>
+          <button id="zfit" type="button" aria-label="Fit all traffic">⌂</button>
+        </div>
+        <div class="empty" id="empty">
+          <h2>No traffic loaded</h2>
+          <p>Choose a <b>flights .parquet</b> file made with <code>prepare_training_data.py clean</code>. The file is read in your browser and never uploaded. Or press <b>Demo traffic</b> to see the scope with synthetic aircraft.</p>
+        </div>
+      </div>
+      <div class="bar">
+        <button class="btn" id="btnBack" type="button" title="Back 1 minute">−1m</button>
+        <button class="btn primary" id="btnPlay" type="button" aria-label="Play">▶</button>
+        <button class="btn" id="btnFwd" type="button" title="Forward 1 minute">+1m</button>
+        <select id="speed" aria-label="Playback speed">
+          <option value="1">1×</option><option value="2">2×</option><option value="5">5×</option>
+          <option value="10" selected>10×</option><option value="20">20×</option><option value="30">30×</option>
+          <option value="60">60×</option><option value="120">120×</option><option value="300">300×</option>
+        </select>
+        <input id="timeSlider" type="range" min="0" max="1000" step="1" value="0" aria-label="Time">
+        <span id="timeLabel">--:--:--</span>
+        <label class="check"><input id="optLoop" type="checkbox"> Loop</label>
+      </div>
+    </section>
+    <aside class="side">
+      <details open>
+        <summary>Filters &amp; display</summary>
+        <div class="body">
+          <div class="field">
+            <span class="lab">Flight level range <span id="flText"></span></span>
+            <div class="flrow"><input id="flMin" type="range" min="0" max="600" step="5" value="0"><input id="flMinN" type="number" min="0" max="600" step="5" value="0" aria-label="Lower flight level"></div>
+            <div class="flrow"><input id="flMax" type="range" min="0" max="600" step="5" value="600"><input id="flMaxN" type="number" min="0" max="600" step="5" value="600" aria-label="Upper flight level"></div>
+          </div>
+          <div class="field"><label for="textFilter">Callsign, type or squawk contains</label><input id="textFilter" type="text" placeholder="e.g. JAL, B77W, 7700" autocomplete="off"></div>
+          <div class="row2">
+            <div class="field"><label for="labelMode">Labels</label><select id="labelMode"><option value="short" selected>Short</option><option value="full">Full</option><option value="off">Off</option></select></div>
+            <div class="field"><label for="colorMode">Colour by</label><select id="colorMode"><option value="alt" selected>Altitude</option><option value="phase">Climb / descent</option><option value="none">None</option></select></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="trailSec">Trail length</label><select id="trailSec"><option value="30">30 s</option><option value="60" selected>60 s</option><option value="120">2 min</option><option value="300">5 min</option></select></div>
+            <div class="field"><label for="vecMin">Speed vector</label><select id="vecMin"><option value="0">Off</option><option value="1">1 min</option><option value="2" selected>2 min</option><option value="5">5 min</option></select></div>
+          </div>
+          <label class="check"><input id="optTrail" type="checkbox" checked> History trails</label>
+          <label class="check"><input id="optRings" type="checkbox" checked> Range rings</label>
+          <label class="check"><input id="optDim" type="checkbox" checked> Dim others when one is selected</label>
+          <label class="check"><input id="optFollow" type="checkbox"> Follow selected aircraft</label>
+          <div class="btns"><button class="btn" id="btnReset" type="button">Reset filters</button></div>
+        </div>
+      </details>
+      <details open id="selbox">
+        <summary>Selected aircraft</summary>
+        <div class="body">
+          <div id="noSel" class="muted">Click an aircraft on the scope or in the list.</div>
+          <div id="selectedBody" hidden>
+            <dl class="kv">
+              <dt>Callsign</dt><dd id="dCall"></dd>
+              <dt>Squawk</dt><dd id="dSq"></dd>
+              <dt>Altitude</dt><dd id="dAlt"></dd>
+              <dt>Vertical</dt><dd id="dVr"></dd>
+              <dt>Ground speed</dt><dd id="dGs"></dd>
+              <dt>Track</dt><dd id="dTrk"></dd>
+              <dt>Phase</dt><dd id="dPhase"></dd>
+              <dt>Type</dt><dd id="dType"></dd>
+              <dt>Category</dt><dd id="dCat"></dd>
+              <dt>ICAO24</dt><dd id="dIcao"></dd>
+              <dt>Registration</dt><dd id="dReg"></dd>
+              <dt>Position</dt><dd id="dPos"></dd>
+              <dt>From centre</dt><dd id="dRange"></dd>
+              <dt>On track</dt><dd id="dTime"></dd>
+              <dt>Data quality</dt><dd id="dQual"></dd>
+            </dl>
+            <canvas id="prof"></canvas>
+            <div class="legend"><span><i style="border-color:#38d6ff"></i>flown</span><span><i style="border-color:#ffb020;border-top-style:dashed"></i>still to fly</span></div>
+            <div class="btns"><button class="btn" id="btnCentre" type="button">Centre on it</button><button class="btn" id="btnClear" type="button">Deselect</button></div>
+            <div class="help">Flown path is cyan, the recorded path still to come is amber. Ticks mark each minute.</div>
+          </div>
+        </div>
+      </details>
+      <details>
+        <summary>Conflict alert (STCA) <span id="alertCount">off</span></summary>
+        <div class="body">
+          <label class="check"><input id="optStca" type="checkbox" checked> Predict conflicts (straight-line)</label>
+          <div class="row2">
+            <div class="field"><label for="stcaLook">Look-ahead (s)</label><input id="stcaLook" type="number" min="30" max="600" step="10" value="120"></div>
+            <div class="field"><label for="stcaH">Horizontal (NM)</label><input id="stcaH" type="number" min="1" max="20" step="0.5" value="5"></div>
+          </div>
+          <div class="field"><label for="stcaV">Vertical (ft)</label><input id="stcaV" type="number" min="300" max="3000" step="100" value="1000"></div>
+          <div id="alertList"></div>
+          <div class="help">Uses each aircraft’s current speed, track and vertical rate. Red = under 30 s, amber = later. This is a simple demonstration, not a certified tool.</div>
+        </div>
+      </details>
+      <details>
+        <summary>Aircraft shown <span id="listCount">0</span></summary>
+        <div class="body"><div id="list"></div></div>
+      </details>
+      <details>
+        <summary>Help</summary>
+        <div class="body help">
+          Drag to pan, wheel or pinch to zoom, double-click to zoom in. Space plays or pauses, arrow keys move 10 s (Shift 60 s), Esc deselects.<br>
+          The centre of the display and the range rings sit at the middle of your data. To draw coastlines, open a GeoJSON file with <b>Map outline</b> after loading traffic.<br>
+          Flight levels use barometric altitude.
+        </div>
+      </details>
+    </aside>
+  </main>
+</div>
+<script>(()=>{var Le=["BOOLEAN","INT32","INT64","INT96","FLOAT","DOUBLE","BYTE_ARRAY","FIXED_LEN_BYTE_ARRAY"],U=["PLAIN","GROUP_VAR_INT","PLAIN_DICTIONARY","RLE","BIT_PACKED","DELTA_BINARY_PACKED","DELTA_LENGTH_BYTE_ARRAY","DELTA_BYTE_ARRAY","RLE_DICTIONARY","BYTE_STREAM_SPLIT","ALP"],ft=["REQUIRED","OPTIONAL","REPEATED"],st=["UTF8","MAP","MAP_KEY_VALUE","LIST","ENUM","DECIMAL","DATE","TIME_MILLIS","TIME_MICROS","TIMESTAMP_MILLIS","TIMESTAMP_MICROS","UINT_8","UINT_16","UINT_32","UINT_64","INT_8","INT_16","INT_32","INT_64","JSON","BSON","INTERVAL"],at=["UNCOMPRESSED","SNAPPY","GZIP","LZO","BROTLI","LZ4","ZSTD","LZ4_RAW"],de=["DATA_PAGE","INDEX_PAGE","DICTIONARY_PAGE","DATA_PAGE_V2"],ct=["UNORDERED","ASCENDING","DESCENDING"],lt=["SPHERICAL","VINCENTY","THOMAS","ANDOYER","KARNEY"];function me(e){let t=pe(e);if(t.type===1)return{type:"Point",coordinates:Re(e,t)};if(t.type===2)return{type:"LineString",coordinates:Be(e,t)};if(t.type===3)return{type:"Polygon",coordinates:ut(e,t)};if(t.type===4){let n=[];for(let r=0;r<t.count;r++)n.push(Re(e,pe(e)));return{type:"MultiPoint",coordinates:n}}else if(t.type===5){let n=[];for(let r=0;r<t.count;r++)n.push(Be(e,pe(e)));return{type:"MultiLineString",coordinates:n}}else if(t.type===6){let n=[];for(let r=0;r<t.count;r++)n.push(ut(e,pe(e)));return{type:"MultiPolygon",coordinates:n}}else if(t.type===7){let n=[];for(let r=0;r<t.count;r++)n.push(me(e));return{type:"GeometryCollection",geometries:n}}else throw new Error(`Unsupported geometry type: ${t.type}`)}function pe(e){let{view:t}=e,n=t.getUint8(e.offset++)===1,r=t.getUint32(e.offset,n);e.offset+=4;let i=r%1e3,o=Math.floor(r/1e3),f=0;i>1&&i<=7&&(f=t.getUint32(e.offset,n),e.offset+=4);let s=2;return o&&s++,o===3&&s++,{littleEndian:n,type:i,dim:s,count:f}}function Re(e,t){let n=[];for(let r=0;r<t.dim;r++){let i=e.view.getFloat64(e.offset,t.littleEndian);e.offset+=8,n.push(i)}return n}function Be(e,t){let n=[];for(let r=0;r<t.count;r++)n.push(Re(e,t));return n}function ut(e,t){let{view:n}=e,r=[];for(let i=0;i<t.count;i++){let o=n.getUint32(e.offset,t.littleEndian);e.offset+=4,r.push(Be(e,{...t,count:o}))}return r}var dt=new TextDecoder,M={timestampFromMilliseconds(e){return new Date(Number(e))},timestampFromMicroseconds(e){return new Date(Number(e/1000n))},timestampFromNanoseconds(e){return new Date(Number(e/1000000n))},dateFromDays(e){return new Date(e*864e5)},stringFromBytes(e){return e&&dt.decode(e)},jsonFromBytes(e){return e&&JSON.parse(dt.decode(e))},geometryFromBytes(e){return e&&me({view:new DataView(e.buffer,e.byteOffset,e.byteLength),offset:0})},geographyFromBytes(e){return e&&me({view:new DataView(e.buffer,e.byteOffset,e.byteLength),offset:0})},uuidFromBytes(e){if(!e)return;let t=Array.from(e,n=>n.toString(16).padStart(2,"0")).join("");return t.slice(0,8)+"-"+t.slice(8,12)+"-"+t.slice(12,16)+"-"+t.slice(16,20)+"-"+t.slice(20,32)}};function Se(e,t,n,r){if(t&&n.endsWith("_DICTIONARY")){let i=e;e instanceof Uint8Array&&!(t instanceof Uint8Array)&&(i=new t.constructor(e.length));for(let o=0;o<e.length;o++)i[o]=t[e[o]];return i}else return Pe(e,r)}function Pe(e,t){let{element:n,parsers:r,utf8:i=!0,schemaPath:o}=t,{type:f,converted_type:s,logical_type:c}=n,u=n.repetition_type!=="REQUIRED";if(f==="BYTE_ARRAY"&&n.name==="inline"&&o?.at(-2)?.element.logical_type?.type==="FILE"||o?.some(a=>a.element.logical_type?.type==="VARIANT")&&f==="BYTE_ARRAY"&&s!=="UTF8"&&c?.type!=="STRING")return e;if(s==="DECIMAL"){let a=n.scale||0,d=10**a,m=new Array(e.length);for(let p=0;p<m.length;p++)e[p]instanceof Uint8Array?m[p]=a>308?ne(e[p])*10**-a:ne(e[p])/d:m[p]=Number(e[p])/d;return m}if(!s&&f==="INT96")return Array.from(e).map(a=>r.timestampFromNanoseconds(cn(a)));if(s==="DATE")return Array.from(e).map(a=>r.dateFromDays(a));if(s==="TIMESTAMP_MILLIS")return Array.from(e).map(a=>r.timestampFromMilliseconds(a));if(s==="TIMESTAMP_MICROS")return Array.from(e).map(a=>r.timestampFromMicroseconds(a));if(s==="JSON")return e.map(a=>r.jsonFromBytes(a));if(s==="BSON")throw new Error("parquet bson not supported");if(s==="INTERVAL")throw new Error("parquet interval not supported");if(c?.type==="GEOMETRY")return e.map(a=>r.geometryFromBytes(a));if(c?.type==="GEOGRAPHY")return e.map(a=>r.geographyFromBytes(a));if(c?.type==="UUID")return e.map(a=>r.uuidFromBytes(a));if(s==="UTF8"||c?.type==="STRING"||i&&f==="BYTE_ARRAY")return e.map(a=>r.stringFromBytes(a));if(s==="UINT_64"||c?.type==="INTEGER"&&c.bitWidth===64&&!c.isSigned){if(e instanceof BigInt64Array)return new BigUint64Array(e.buffer,e.byteOffset,e.length);let a=u?new Array(e.length):new BigUint64Array(e.length);for(let d=0;d<a.length;d++)a[d]=e[d];return a}if(s==="UINT_32"||c?.type==="INTEGER"&&c.bitWidth===32&&!c.isSigned){if(e instanceof Int32Array)return new Uint32Array(e.buffer,e.byteOffset,e.length);let a=u?new Array(e.length):new Uint32Array(e.length);for(let d=0;d<a.length;d++)a[d]=e[d]<0?4294967296+e[d]:e[d];return a}if(c?.type==="FLOAT16")return Array.from(e).map(Ne);if(c?.type==="TIMESTAMP"){let{unit:a}=c,d=r.timestampFromMilliseconds;a==="MICROS"&&(d=r.timestampFromMicroseconds),a==="NANOS"&&(d=r.timestampFromNanoseconds);let m=new Array(e.length);for(let p=0;p<m.length;p++)m[p]=d(e[p]);return m}return e}function ne(e){if(!e.length)return 0;let t=0n;for(let r of e)t=t*256n+BigInt(r);let n=e.length*8;return t>=2n**BigInt(n-1)&&(t-=2n**BigInt(n)),Number(t)}function cn(e){let t=(e>>64n)-2440588n,n=e&0xffffffffffffffffn;return t*86400000000000n+n}function Ne(e){if(!e)return;let t=e[1]<<8|e[0],n=t>>15?-1:1,r=t>>10&31,i=t&1023;return r===0?n*2**-14*(i/1024):r===31?i?NaN:n*(1/0):n*2**(r-15)*(1+i/1024)}function pt(e,t,n){let r=e[t],i=[],o=1;if(r.num_children)for(;i.length<r.num_children;){let f=e[t+o],s=pt(e,t+o,[...n,f.name]);o+=s.count,i.push(s)}return{count:o,element:r,children:i,path:n}}function mt(e,t){return Oe(pt(e,0,[]),t)}function Oe(e,t){let n=[e];for(let r of t){let i=e.children.find(o=>o.element.name===r);if(!i)throw new Error(`parquet schema element not found: ${t}`);n.push(i),e=i}return n}function ge(e){let t=[];function n(r){if(r.children.length)for(let i of r.children)n(i);else t.push(r.path.join("."))}return n(e),t}function Ue(e){let t=0;for(let{element:n}of e)n.repetition_type==="REPEATED"&&t++;return t}function re(e){let t=0;for(let{element:n}of e.slice(1))n.repetition_type!=="REQUIRED"&&t++;return t}function gt(e){if(!e||e.element.converted_type!=="LIST"||e.children.length>1)return!1;let t=e.children[0];return!(t.children.length>1||t.element.repetition_type!=="REPEATED")}function _t(e){if(!e||e.element.converted_type!=="MAP"||e.children.length>1)return!1;let t=e.children[0];return!(t.children.length!==2||t.element.repetition_type!=="REPEATED"||t.children.find(i=>i.element.name==="key")?.element.repetition_type==="REPEATED"||t.children.find(i=>i.element.name==="value")?.element.repetition_type==="REPEATED")}function Me(e){if(e.length!==2)return!1;let[,t]=e;return!(t.element.repetition_type==="REPEATED"||t.children.length)}function N(e){let t={},n=0;for(;;){if(e.offset>=e.view.byteLength)throw new Error("thrift struct ended without STOP");let r=e.view.getUint8(e.offset++),i=r&15;if(i===0)break;let o=r>>4;n=o?n+o:_e(e),t[`field_${n}`]=De(e,i)}return t}function De(e,t){switch(t){case 1:return!0;case 2:return!1;case 3:return e.view.getInt8(e.offset++);case 4:case 5:return _e(e);case 6:return he(e);case 7:{let n=e.view.getFloat64(e.offset,!0);return e.offset+=8,n}case 8:{let n=T(e);if(e.offset+n>e.view.byteLength)throw new Error(`thrift binary length ${n} exceeds remaining ${e.view.byteLength-e.offset} bytes`);let r=new Uint8Array(e.view.buffer,e.view.byteOffset+e.offset,n);return e.offset+=n,r}case 9:{let n=e.view.getUint8(e.offset++),r=n&15,i=n>>4;i===15&&(i=T(e));let o=r===1||r===2,f=new Array(i);for(let s=0;s<i;s++)f[s]=o?De(e,3)===1:De(e,r);return f}case 12:return N(e);default:throw new Error(`thrift unhandled type: ${t}`)}}function T(e){let t=0,n=0;for(;;){let r=e.view.getUint8(e.offset++);if(t|=(r&127)<<n,!(r&128))return t;n+=7}}function ln(e){let t=0n,n=0n;for(;;){let r=e.view.getUint8(e.offset++);if(t|=BigInt(r&127)<<n,!(r&128))return t;n+=7n}}function _e(e){let t=T(e);return t>>>1^-(t&1)}function he(e){let t=ln(e);return t>>1n^-(t&1n)}function ht(e,t){let n=new Map,r=t?.find(({key:o})=>o==="geo")?.value,i=(r&&JSON.parse(r)?.columns)??{};for(let[o,f]of Object.entries(i)){if(f.encoding!=="WKB")continue;let s=f.edges==="spherical"?"GEOGRAPHY":"GEOMETRY",c=f.crs?.id??f.crs?.ids?.[0],u=c?`${c.authority}:${c.code.toString()}`:void 0;n.set(o,{type:s,crs:u})}for(let o=1;o<e.length;o++){let{logical_type:f,name:s,num_children:c,type:u}=e[o];if(c){o+=c;continue}u==="BYTE_ARRAY"&&!f&&(e[o].logical_type=n.get(s))}}var un=1<<19,dn=new TextDecoder;function O(e){return e&&dn.decode(e)}async function G(e,{parsers:t,initialFetchSize:n=un,geoparquet:r=!0}={}){if(!e||!(e.byteLength>=0))throw new Error("parquet expected AsyncBuffer");let i=Math.max(0,e.byteLength-n),o=await e.slice(i,e.byteLength),f=new DataView(o);if(f.getUint32(o.byteLength-4,!0)!==827474256)throw new Error("parquet file invalid (footer != PAR1)");let s=f.getUint32(o.byteLength-8,!0);if(s>e.byteLength-8)throw new Error(`parquet metadata length ${s} exceeds available buffer ${e.byteLength-8}`);if(s+8>n){let c=e.byteLength-s-8,u=await e.slice(c,i),l=new ArrayBuffer(s+8),a=new Uint8Array(l);return a.set(new Uint8Array(u)),a.set(new Uint8Array(o),i-c),$e(l,{parsers:t,geoparquet:r})}else return $e(o,{parsers:t,geoparquet:r})}function $e(e,{parsers:t,geoparquet:n=!0}={}){let r;if(e instanceof ArrayBuffer)r=new DataView(e);else if(e instanceof Uint8Array)r=new DataView(e.buffer,e.byteOffset,e.byteLength);else throw new Error("parquet expected ArrayBuffer or Uint8Array");let i={...M,...t};if(r.byteLength<8)throw new Error("parquet file is too short");if(r.getUint32(r.byteLength-4,!0)!==827474256)throw new Error("parquet file invalid (footer != PAR1)");let o=r.byteLength-8,f=r.getUint32(o,!0);if(f>r.byteLength-8)throw new Error(`parquet metadata length ${f} exceeds available buffer ${r.byteLength-8}`);let s=o-f,u=N({view:r,offset:s}),l=u.field_1,a=u.field_2.map(_=>({type:Le[_.field_1],type_length:_.field_2,repetition_type:ft[_.field_3],name:O(_.field_4),num_children:_.field_5,converted_type:st[_.field_6],scale:_.field_7,precision:_.field_8,field_id:_.field_9,logical_type:pn(_.field_10)})),d=a.filter(_=>_.type),m=u.field_3,p=u.field_4.map(_=>({columns:_.field_1.map((g,w)=>({file_path:O(g.field_1),file_offset:g.field_2,meta_data:g.field_3&&{type:Le[g.field_3.field_1],encodings:g.field_3.field_2?.map(A=>U[A]),path_in_schema:g.field_3.field_3.map(O),codec:at[g.field_3.field_4],num_values:g.field_3.field_5,total_uncompressed_size:g.field_3.field_6,total_compressed_size:g.field_3.field_7,key_value_metadata:g.field_3.field_8?.map(A=>({key:O(A.field_1),value:O(A.field_2)})),data_page_offset:g.field_3.field_9,index_page_offset:g.field_3.field_10,dictionary_page_offset:g.field_3.field_11,statistics:mn(g.field_3.field_12,d[w],i),encoding_stats:g.field_3.field_13?.map(A=>({page_type:de[A.field_1],encoding:U[A.field_2],count:A.field_3})),bloom_filter_offset:g.field_3.field_14,bloom_filter_length:g.field_3.field_15,size_statistics:g.field_3.field_16&&{unencoded_byte_array_data_bytes:g.field_3.field_16.field_1,repetition_level_histogram:g.field_3.field_16.field_2,definition_level_histogram:g.field_3.field_16.field_3},geospatial_statistics:g.field_3.field_17&&{bbox:g.field_3.field_17.field_1&&{xmin:g.field_3.field_17.field_1.field_1,xmax:g.field_3.field_17.field_1.field_2,ymin:g.field_3.field_17.field_1.field_3,ymax:g.field_3.field_17.field_1.field_4,zmin:g.field_3.field_17.field_1.field_5,zmax:g.field_3.field_17.field_1.field_6,mmin:g.field_3.field_17.field_1.field_7,mmax:g.field_3.field_17.field_1.field_8},geospatial_types:g.field_3.field_17.field_2}},offset_index_offset:g.field_4,offset_index_length:g.field_5,column_index_offset:g.field_6,column_index_length:g.field_7,crypto_metadata:g.field_8,encrypted_column_metadata:g.field_9})),total_byte_size:_.field_2,num_rows:_.field_3,sorting_columns:_.field_4?.map(g=>({column_idx:g.field_1,descending:g.field_2,nulls_first:g.field_3})),file_offset:_.field_5,total_compressed_size:_.field_6,ordinal:_.field_7})),h=u.field_5?.map(_=>({key:O(_.field_1),value:O(_.field_2)})),y=O(u.field_6);return n&&ht(a,h),{version:l,schema:a,num_rows:m,row_groups:p,key_value_metadata:h,created_by:y,metadata_length:f}}function R({schema:e}){return mt(e,[])[0]}function pn(e){return e?.field_1?{type:"STRING"}:e?.field_2?{type:"MAP"}:e?.field_3?{type:"LIST"}:e?.field_4?{type:"ENUM"}:e?.field_5?{type:"DECIMAL",scale:e.field_5.field_1,precision:e.field_5.field_2}:e?.field_6?{type:"DATE"}:e?.field_7?{type:"TIME",isAdjustedToUTC:e.field_7.field_1,unit:yt(e.field_7.field_2)}:e?.field_8?{type:"TIMESTAMP",isAdjustedToUTC:e.field_8.field_1,unit:yt(e.field_8.field_2)}:e?.field_10?{type:"INTEGER",bitWidth:e.field_10.field_1,isSigned:e.field_10.field_2}:e?.field_11?{type:"NULL"}:e?.field_12?{type:"JSON"}:e?.field_13?{type:"BSON"}:e?.field_14?{type:"UUID"}:e?.field_15?{type:"FLOAT16"}:e?.field_16?{type:"VARIANT",specification_version:e.field_16.field_1}:e?.field_17?{type:"GEOMETRY",crs:O(e.field_17.field_1)}:e?.field_18?{type:"GEOGRAPHY",crs:O(e.field_18.field_1),algorithm:lt[e.field_18.field_2]}:e?.field_19?{type:"FILE"}:e}function yt(e){if(e.field_1)return"MILLIS";if(e.field_2)return"MICROS";if(e.field_3)return"NANOS";throw new Error("parquet time unit required")}function mn(e,t,n){return e&&{max:Y(e.field_1,t,n),min:Y(e.field_2,t,n),null_count:e.field_3,distinct_count:e.field_4,max_value:Y(e.field_5,t,n),min_value:Y(e.field_6,t,n),is_max_value_exact:e.field_7,is_min_value_exact:e.field_8}}function Y(e,t,n){let{type:r,converted_type:i,logical_type:o}=t;if(e===void 0)return e;if(r==="BOOLEAN")return e[0]===1;if(r==="BYTE_ARRAY")return n.stringFromBytes(e);let f=new DataView(e.buffer,e.byteOffset,e.byteLength);if(r==="FLOAT"&&f.byteLength===4)return f.getFloat32(0,!0);if(r==="DOUBLE"&&f.byteLength===8)return f.getFloat64(0,!0);if(r==="INT32"&&i==="DECIMAL"&&f.byteLength===4)return f.getInt32(0,!0)/10**(t.scale||0);if(r==="INT64"&&i==="DECIMAL"&&f.byteLength===8)return Number(f.getBigInt64(0,!0))/10**(t.scale||0);if(r==="INT32"&&i==="DATE")return n.dateFromDays(f.getInt32(0,!0));if(r==="INT64"&&i==="TIMESTAMP_MILLIS")return n.timestampFromMilliseconds(f.getBigInt64(0,!0));if(r==="INT64"&&i==="TIMESTAMP_MICROS")return n.timestampFromMicroseconds(f.getBigInt64(0,!0));if(r==="INT64"&&o?.type==="TIMESTAMP"&&o?.unit==="NANOS")return n.timestampFromNanoseconds(f.getBigInt64(0,!0));if(r==="INT64"&&o?.type==="TIMESTAMP"&&o?.unit==="MICROS")return n.timestampFromMicroseconds(f.getBigInt64(0,!0));if(r==="INT64"&&o?.type==="TIMESTAMP")return n.timestampFromMilliseconds(f.getBigInt64(0,!0));let s=i?.startsWith("UINT_")||o?.type==="INTEGER"&&!o.isSigned;if(r==="INT32"&&s&&f.byteLength===4)return f.getUint32(0,!0);if(r==="INT64"&&s&&f.byteLength===8)return f.getBigUint64(0,!0);if(r==="INT32"&&f.byteLength===4)return f.getInt32(0,!0);if(r==="INT64"&&f.byteLength===8)return f.getBigInt64(0,!0);if(i==="DECIMAL"){let c=t.scale||0;return c>308?ne(e)*10**-c:ne(e)/10**c}return o?.type==="FLOAT16"?Ne(e):o?.type==="UUID"?n.uuidFromBytes(e):e}function wt(e,t,n=void 0){let r={...M,...n},i=N(e);return{null_pages:i.field_1,min_values:i.field_2.map(o=>Y(o,t,r)),max_values:i.field_3.map(o=>Y(o,t,r)),boundary_order:ct[i.field_4],null_counts:i.field_5,repetition_level_histograms:i.field_6,definition_level_histograms:i.field_7}}function ie(e){let t=N(e);return{page_locations:t.field_1.map(n=>({offset:n.field_1,compressed_page_size:n.field_2,first_row_index:n.field_3})),unencoded_byte_array_data_bytes:t.field_2}}var b=0xffffffffffffffffn,j=0x9e3779b185ebca87n,oe=0xc2b2ae3d27d4eb4fn,At=0x165667b19e3779f9n,It=0x85ebca77c2b2ae63n,Et=0x27d4eb2f165667c5n;function C(e,t){return(e<<t|e>>64n-t)&b}function Z(e,t){return e=e+t*oe&b,e=C(e,31n),e*j&b}function ye(e,t){return e^=Z(0n,t),e*j+It&b}function D(e,t=0n){let n=new DataView(e.buffer,e.byteOffset,e.byteLength),r=e.byteLength,i=0,o;if(r>=32){let f=t+j+oe&b,s=t+oe&b,c=t,u=t-j&b;for(;i+32<=r;)f=Z(f,n.getBigUint64(i,!0)),i+=8,s=Z(s,n.getBigUint64(i,!0)),i+=8,c=Z(c,n.getBigUint64(i,!0)),i+=8,u=Z(u,n.getBigUint64(i,!0)),i+=8;o=C(f,1n)+C(s,7n)+C(c,12n)+C(u,18n)&b,o=ye(o,f),o=ye(o,s),o=ye(o,c),o=ye(o,u)}else o=t+Et&b;for(o=o+BigInt(r)&b;i+8<=r;)o^=Z(0n,n.getBigUint64(i,!0)),o=C(o,27n)*j+It&b,i+=8;for(i+4<=r&&(o^=BigInt(n.getUint32(i,!0))*j&b,o=C(o,23n)*oe+At&b,i+=4);i<r;)o^=BigInt(n.getUint8(i))*Et&b,o=C(o,11n)*j&b,i+=1;return o^=o>>33n,o=o*oe&b,o^=o>>29n,o=o*At&b,o^=o>>32n,o}var gn=new TextEncoder,_n=new Uint32Array([1203114875,1150766481,2284105051,2729912477,1884591559,770785867,2667333959,1550580529]);function hn(e,t){return Number((e>>32n)*BigInt(t)>>32n)}function yn(e){let t=new Uint32Array(8),n=Number(e&0xffffffffn)|0;for(let r=0;r<8;r++)t[r]=1<<(Math.imul(n,_n[r])>>>27);return t}function Fe(e,t){let n=hn(t,e.length>>3)<<3,r=yn(t);for(let i=0;i<8;i++)if((e[n+i]&r[i])===0)return!1;return!0}function xt(e){let t=N(e),n=t.field_1;if(typeof n!="number"||n<=0||n%32!==0||!t.field_2?.field_1||!t.field_3?.field_1||!t.field_4?.field_1)return;let{view:r,offset:i}=e;if(i+n>r.byteLength)throw new Error(`parquet bloom filter truncated: need ${n} bytes, have ${r.byteLength-i}`);let o=new Uint32Array(n>>2);for(let f=0;f<o.length;f++)o[f]=r.getUint32(i+f*4,!0);return e.offset=i+n,{numBytes:n,blocks:o}}function qe(e,t){if(e==null)return;let{type:n,converted_type:r,logical_type:i}=t;if(n==="BOOLEAN")return typeof e!="boolean"?void 0:D(new Uint8Array([e?1:0]));if(n==="FLOAT"){if(typeof e!="number")return;let o=new ArrayBuffer(4);return new DataView(o).setFloat32(0,e,!0),D(new Uint8Array(o))}if(n==="DOUBLE"){if(typeof e!="number")return;let o=new ArrayBuffer(8);return new DataView(o).setFloat64(0,e,!0),D(new Uint8Array(o))}if(n==="INT32"){if(r==="DATE"||r==="DECIMAL"||r==="TIME_MILLIS"||i?.type==="DATE"||i?.type==="TIME"||i?.type==="DECIMAL"||typeof e!="number"||!Number.isInteger(e))return;let o=new ArrayBuffer(4);return new DataView(o).setInt32(0,e|0,!0),D(new Uint8Array(o))}if(n==="INT64"){if(r==="TIMESTAMP_MILLIS"||r==="TIMESTAMP_MICROS"||r==="TIME_MICROS"||r==="DECIMAL"||i?.type==="TIMESTAMP"||i?.type==="TIME"||i?.type==="DECIMAL")return;let o;if(typeof e=="bigint")o=e;else if(typeof e=="number"&&Number.isSafeInteger(e))o=BigInt(e);else return;let f=new ArrayBuffer(8);return new DataView(f).setBigUint64(0,BigInt.asUintN(64,o),!0),D(new Uint8Array(f))}if(n==="BYTE_ARRAY")return r==="JSON"||r==="BSON"||r==="DECIMAL"||i?.type==="JSON"||i?.type==="BSON"||i?.type==="VARIANT"||i?.type==="GEOMETRY"||i?.type==="GEOGRAPHY"?void 0:typeof e=="string"?D(gn.encode(e)):e instanceof Uint8Array?D(e):void 0;if(n==="FIXED_LEN_BYTE_ARRAY")return r==="DECIMAL"||r==="INTERVAL"||i?.type==="DECIMAL"||i?.type==="UUID"||i?.type==="FLOAT16"||i?.type==="GEOMETRY"||i?.type==="GEOGRAPHY"?void 0:e instanceof Uint8Array?D(e):void 0}function bt(e){let t=new Set;return Ce(e,t),t}function Ce(e,t){if(e){if("$and"in e&&Array.isArray(e.$and)){for(let n of e.$and)Ce(n,t);return}if("$or"in e&&Array.isArray(e.$or)){for(let n of e.$or)Ce(n,t);return}if(!("$nor"in e))for(let[n,r]of Object.entries(e))n.startsWith("$")||(typeof r=="object"&&r!==null&&!Array.isArray(r)?("$eq"in r||"$in"in r)&&t.add(n):t.add(n))}}function ke(e,t){for(let r=0;r<t.length;r+=1e4)e.push(...t.slice(r,r+1e4))}function L(e,t,n=!0){if(n?e===t:e==t)return!0;if(!e||!t||typeof e!="object"||typeof t!="object")return!1;if(e instanceof Uint8Array&&t instanceof Uint8Array){if(e.length!==t.length)return!1;for(let i=0;i<e.length;i++)if(e[i]!==t[i])return!1;return!0}if(e instanceof Date||t instanceof Date)return e instanceof Date&&t instanceof Date&&e.getTime()===t.getTime();if(Array.isArray(e)&&Array.isArray(t)){if(e.length!==t.length)return!1;for(let i=0;i<e.length;i++)if(!L(e[i],t[i],n))return!1;return!0}let r=Object.keys(e);if(r.length!==Object.keys(t).length)return!1;for(let i of r)if(!L(e[i],t[i],n))return!1;return!0}function Ye(e){if(!e)return[];if(e.length===1)return e[0];let t=[];for(let n of e)ke(t,n);return t}var vt=new TextEncoder;function J(e){if(!e)return[];let t=[];return"$and"in e&&Array.isArray(e.$and)?t.push(...e.$and.flatMap(J)):"$or"in e&&Array.isArray(e.$or)?t.push(...e.$or.flatMap(J)):"$nor"in e&&Array.isArray(e.$nor)?t.push(...e.$nor.flatMap(J)):t.push(...Object.keys(e)),[...new Set(t)]}function Ae(e){return[...new Set(J(e).map(t=>t.split(".")[0]))]}function F(e,t,n=!0){return"$and"in t&&Array.isArray(t.$and)?t.$and.every(r=>F(e,r,n)):"$or"in t&&Array.isArray(t.$or)?t.$or.some(r=>F(e,r,n)):"$nor"in t&&Array.isArray(t.$nor)?!t.$nor.some(r=>F(e,r,n)):Object.entries(t).every(([r,i])=>{let o=En(e,r);return typeof i!="object"||i===null||Array.isArray(i)?L(o,i,n):Object.entries(i||{}).every(([f,s])=>f==="$gt"?o!=null&&o>s:f==="$gte"?o!=null&&o>=s:f==="$lt"?o!=null&&o<s:f==="$lte"?o!=null&&o<=s:f==="$eq"?L(o,s,n):f==="$ne"?!L(o,s,n):f==="$in"?Array.isArray(s)&&Tt(o,s,n):f==="$nin"?Array.isArray(s)&&!Tt(o,s,n):f==="$not"?!F({value:o},{value:s},n):!0)})}function Tt(e,t,n){return t.some(r=>L(e,r,n)||Array.isArray(e)&&e.some(i=>L(i,r,n)))}function Q({rowGroup:e,physicalColumns:t,filter:n,strict:r=!0,bloomFilters:i,schemaElements:o}){if(!n)return!1;if("$and"in n&&Array.isArray(n.$and))return n.$and.some(f=>Q({rowGroup:e,physicalColumns:t,filter:f,strict:r,bloomFilters:i,schemaElements:o}));if("$or"in n&&Array.isArray(n.$or))return n.$or.every(f=>Q({rowGroup:e,physicalColumns:t,filter:f,strict:r,bloomFilters:i,schemaElements:o}));if("$nor"in n&&Array.isArray(n.$nor))return!1;for(let[f,s]of Object.entries(n)){let c=t.indexOf(f);if(c===-1)continue;let u=e.columns[c].meta_data?.statistics,{min:l,max:a,min_value:d,max_value:m,null_count:p}=u||{},h=d!==void 0?d:l,y=m!==void 0?m:a,_=h!==void 0&&y!==void 0,g=i?.[f],w=o?.[f],A=F({value:null},{value:s},r)&&(p===void 0||p>0);if(_&&!A&&Bt(s,h,y,r,w))return!0;for(let[E,x]of Object.entries(s||{}))if(g&&w){if(E==="$eq"){let I=qe(x,w);if(I!==void 0&&!Fe(g.blocks,I))return!0}if(E==="$in"&&Array.isArray(x)&&x.length>0){let I=!0;for(let B of x){let v=qe(B,w);if(v===void 0||Fe(g.blocks,v)){I=!1;break}}if(I)return!0}}}return!1}function Bt(e,t,n,r,i){if(t===void 0||n===void 0)return!1;let o=i?.type==="FLOAT"||i?.type==="DOUBLE"||i?.logical_type?.type==="FLOAT16";for(let[f,s]of Object.entries(e||{})){let c=K(t,s,r,i),u=K(n,s,r,i),a=!(t instanceof Uint8Array||n instanceof Uint8Array)&&(i?.type!=="BYTE_ARRAY"||typeof s=="string"&&[...s].every(d=>d.charCodeAt(0)<=127));if(f==="$gt"&&a&&u!==void 0&&u<=0||f==="$gte"&&a&&u!==void 0&&u<0||f==="$lt"&&a&&c!==void 0&&c>=0||f==="$lte"&&a&&c!==void 0&&c>0)return!0;if(f==="$eq"){let d=K(s,t,r,i),m=K(s,n,r,i);if(d!==void 0&&d<0||m!==void 0&&m>0)return!0}if(f==="$ne"&&!o&&L(t,n,r)&&L(t,s,r)||f==="$in"&&Array.isArray(s)&&s.every(d=>{let m=K(d,t,r,i),p=K(d,n,r,i);return m!==void 0&&m<0||p!==void 0&&p>0})||f==="$nin"&&!o&&Array.isArray(s)&&L(t,n,r)&&s.some(d=>L(t,d,r)))return!0}return!1}function K(e,t,n,r){if(r?.type==="BYTE_ARRAY")return typeof e!="string"||typeof t!="string"?void 0:Lt(vt.encode(e),vt.encode(t));if(e instanceof Uint8Array||t instanceof Uint8Array)return!(e instanceof Uint8Array)||!(t instanceof Uint8Array)?void 0:Lt(e,t);if(e<t)return-1;if(e>t)return 1;if(L(e,t,n))return 0}function Lt(e,t){let n=Math.min(e.length,t.length);for(let r=0;r<n;r++){if(e[r]<t[r])return-1;if(e[r]>t[r])return 1}return e.length<t.length?-1:e.length>t.length?1:0}function wn(e,t){return F({value:null},{value:e},t)}function we(e,t,n,r=!0){if(!e)return;if("$and"in e&&Array.isArray(e.$and)){let o;for(let f of e.$and)o=Rt(o,we(f,t,n,r));return o}if("$or"in e&&Array.isArray(e.$or)){let o=[];for(let f of e.$or){let s=we(f,t,n,r);if(!s)return;o=An(o,s)}return o}if("$nor"in e&&Array.isArray(e.$nor))return;let i;for(let[o,f]of Object.entries(e)){let s=t[o];if(!s)continue;let c=wn(f,r),u=[];for(let l=0;l<s.pageStarts.length;l++){let a=s.pageStarts[l],d=l+1<s.pageStarts.length?s.pageStarts[l+1]:n,m=s.nullCounts?.[l],p=c&&(m===void 0||m>0);if(!(!s.nullPages[l]&&!p&&Bt(f,s.minValues[l],s.maxValues[l],r,s.element))){let y=u[u.length-1];y&&y[1]===a?y[1]=d:u.push([a,d])}}i=Rt(i,u)}return i}function Rt(e,t){if(!e)return t;if(!t)return e;let n=[],r=0,i=0;for(;r<e.length&&i<t.length;){let o=Math.max(e[r][0],t[i][0]),f=Math.min(e[r][1],t[i][1]);o<f&&n.push([o,f]),e[r][1]<t[i][1]?r++:i++}return n}function An(e,t){let n=[],r=0,i=0;for(;r<e.length||i<t.length;){let o=i>=t.length||r<e.length&&e[r][0]<=t[i][0]?e[r++]:t[i++],f=n[n.length-1];f&&o[0]<=f[1]?f[1]=Math.max(f[1],o[1]):n.push([o[0],o[1]])}return n}function En(e,t){let n=e;for(let r of t.split("."))n=n?.[r];return n}var St=1<<21,In=8192;function Nt(e){let{metadata:t,rowStart:n=0,columns:r,useOffsetIndex:i=!1}=e;if(!t)throw new Error("parquetPlan requires metadata");let o=[],f=[],s=[],c=Ot(e);for(let u of c.groups){let l=Ut({...u,columns:r,useOffsetIndex:i});o.push(...l.groups),f.push(...l.fetches),s.push(...l.indexes)}return f.push(...s),{metadata:t,rowStart:n,rowEnd:c.rowEnd,columns:r,fetches:f,groups:o}}function Ot({metadata:e,rowStart:t=0,rowEnd:n=1/0,columns:r,filter:i,filterStrict:o=!0,bloomFiltersByGroup:f,schemaElements:s,pageRangesByGroup:c,pageLocationsByGroup:u}){if(!e)throw new Error("parquetPlan requires metadata");let l=R(e),a=ge(l),d=i?{...Ct(l),...s}:s,m=[],p=0;for(let h=0;h<e.row_groups.length;h++){let y=e.row_groups[h],_=Number(y.num_rows),g=p+_;if(_>0&&g>t&&p<n&&!Q({rowGroup:y,physicalColumns:a,filter:i,strict:o,bloomFilters:f?.[h],schemaElements:d})){let w=Math.max(t-p,0),A=Math.min(n-p,_),E=c?.[h],x=u?.[h],I=E?E.map(([B,v])=>[Math.max(B,w),Math.min(v,A)]).filter(([B,v])=>B<v):[[w,A]];I.length>1&&(I=y.columns.every(v=>{let q=v.meta_data?.path_in_schema[0],z=v.meta_data?.path_in_schema.join(".");return r&&q&&!r.includes(q)?!0:!!(v.offset_index_offset&&v.offset_index_length)||!!(z&&x?.[z])})?xn(I,y,r,x):[[I[0][0],I[I.length-1][1]]]),I.length&&m.push({rowGroup:y,groupIndex:h,groupStart:p,groupRows:_,ranges:I,pageRanges:E,pageLocations:x})}p=g}return{groups:m,rowEnd:isFinite(n)?n:p}}function Ut({rowGroup:e,groupStart:t,groupRows:n,ranges:r,columns:i,useOffsetIndex:o=!1,pageRanges:f,pageLocations:s}){let c=[],u=[],l=[],a=r.length>1||r[0][0]>0||r[0][1]<n;for(let h of e.columns){let y=h.meta_data;if(h.file_path)throw new Error("parquet file_path not supported");if(!y)throw new Error("parquet column metadata is undefined");if(i&&!i.includes(y.path_in_schema[0]))continue;let _=y.dictionary_page_offset||y.data_page_offset,g=Number(_),w=Number(_+y.total_compressed_size),A=s?.[y.path_in_schema.join(".")];if(A&&a)c.push({columnMetadata:y,pageLocations:A,range:{startByte:g,endByte:w}});else if((o||f)&&h.offset_index_offset&&h.offset_index_length&&a){let E=Number(h.offset_index_offset);c.push({columnMetadata:y,offsetIndex:{startByte:E,endByte:E+h.offset_index_length},range:{startByte:Number(_),endByte:w}})}else c.push({columnMetadata:y,range:{startByte:g,endByte:w}})}let d=[],m;for(let h of c)"pageLocations"in h||("offsetIndex"in h?l.push(h.offsetIndex):i?d.push(h.range):m&&h.range.endByte-m.startByte<=St?m.endByte=h.range.endByte:(m&&u.push(m),m={...h.range}));return m&&u.push(m),u.push(...$t(d,In,St)),{groups:r.map(([h,y])=>({chunks:c,rowGroup:e,groupStart:t,groupRows:n,selectStart:h,selectEnd:y})),fetches:u,indexes:l}}function xn(e,t,n,r){let i=t.columns.filter(f=>!n||n.includes(f.meta_data?.path_in_schema[0]||"")).map(f=>r?.[f.meta_data?.path_in_schema.join(".")||""]),o=[];for(let f of e){let s=o[o.length-1],c=s&&i.some(u=>{if(!u)return!0;let l=Pt(s,u,Number(t.num_rows)),a=Pt(f,u,Number(t.num_rows));return l[0]<=a[1]&&a[0]<=l[1]});s&&c?s[1]=f[1]:o.push([...f])}return o}function Pt([e,t],n,r){let i=1/0,o=-1/0;for(let f=0;f<n.length;f++){let s=Number(n[f].first_row_index);(f+1<n.length?Number(n[f+1].first_row_index):r)>e&&s<t&&(i=Math.min(i,f),o=f)}return[i,o]}async function Mt({file:e,metadata:t,filter:n,filterStrict:r=!0}){let i=t.row_groups.map(()=>({})),o=bt(n);if(o.size===0)return i;let f=ge(R(t)),s=[];return t.row_groups.forEach((c,u)=>{if(!Q({rowGroup:c,physicalColumns:f,filter:n,strict:r}))for(let l of o){let a=f.indexOf(l);if(a===-1)continue;let d=c.columns[a]?.meta_data;if(!d?.bloom_filter_offset||!d.bloom_filter_length)continue;let m=Number(d.bloom_filter_offset),p=m+d.bloom_filter_length;s.push((async()=>{let h=await e.slice(m,p),y=xt({view:new DataView(h),offset:0});y&&(i[u][l]=y)})())}}),s.length&&await Promise.all(s),i}async function Dt({file:e,metadata:t,filter:n,filterStrict:r=!0,rowStart:i=0,rowEnd:o=1/0,columns:f,bloomFiltersByGroup:s,schemaElements:c,parsers:u}){let l=t.row_groups.map(()=>{}),a=t.row_groups.map(()=>({}));if(n&&"$nor"in n&&Array.isArray(n.$nor))return{pageRangesByGroup:l,pageLocationsByGroup:a};let d=J(n);if(!d.length)return{pageRangesByGroup:l,pageLocationsByGroup:a};let m=R(t),p=ge(m),h={...Ct(m),...c},y=[],_=[],g=[],w=0;if(t.row_groups.forEach((A,E)=>{let x=Number(A.num_rows),I=w+x,B=x>0&&I>i&&w<o;if(w=I,!B||Q({rowGroup:A,physicalColumns:p,filter:n,strict:r,bloomFilters:s?.[E],schemaElements:h}))return;let v={},q=0,z=new Set,rt=!1;for(let S of d){let W=p.indexOf(S);if(W===-1)continue;let P=A.columns[W];if(!P?.meta_data||!P.column_index_offset||!P.column_index_length||!P.offset_index_offset||!P.offset_index_length)continue;let k=h[S];if(!k)continue;rt=!0,z.add(S);let H=Number(P.column_index_offset),te=Number(P.offset_index_offset),ce=H+P.column_index_length,le=te+P.offset_index_length;y.push({startByte:H,endByte:ce},{startByte:te,endByte:le}),q++,_.push(async it=>{let[fn,sn]=await Promise.all([it.slice(H,ce),it.slice(te,le)]),ue=wt({view:new DataView(fn),offset:0},k,u),ot=ie({view:new DataView(sn),offset:0});a[E][S]=ot.page_locations,v[S]={minValues:ue.min_values,maxValues:ue.max_values,nullPages:ue.null_pages,nullCounts:ue.null_counts,pageStarts:ot.page_locations.map(an=>Number(an.first_row_index)),element:k}})}if(rt)for(let S of A.columns){let W=S.meta_data;if(!W)continue;let P=W.path_in_schema[0],ae=W.path_in_schema.join(".");if(f&&!f.includes(P)||z.has(ae)||!S.offset_index_offset||!S.offset_index_length)continue;z.add(ae);let k=Number(S.offset_index_offset),H=k+S.offset_index_length;y.push({startByte:k,endByte:H}),q++,_.push(async te=>{let ce=await te.slice(k,H),le=ie({view:new DataView(ce),offset:0});a[E][ae]=le.page_locations})}q&&g.push({rgIdx:E,groupRows:x,columnPages:v})}),_.length){let A=Ge(e,{fetches:$t(y)});await Promise.all(_.map(E=>E(A)));for(let{rgIdx:E,groupRows:x,columnPages:I}of g)l[E]=we(n,I,x,r)}return{pageRangesByGroup:l,pageLocationsByGroup:a}}function $t(e,t=0,n=1/0){let r=e.map(o=>({...o})).sort((o,f)=>o.startByte-f.startByte||o.endByte-f.endByte),i=[];for(let o of r){let f=i[i.length-1];f&&o.startByte<=f.endByte+t&&Math.max(f.endByte,o.endByte)-f.startByte<=n?f.endByte=Math.max(f.endByte,o.endByte):i.push(o)}return i}function Ct(e){let t={};function n(r){if(r.children.length)for(let i of r.children)n(i);else t[r.path.join(".")]=r.element}return n(e),t}function Ge(e,{fetches:t}){let n=t.map(({startByte:r,endByte:i})=>e.slice(r,i));return{byteLength:e.byteLength,slice(r,i=e.byteLength){let o=t.findIndex(({startByte:f,endByte:s})=>f<=r&&i<=s);if(o<0)return e.slice(r,i);if(t[o].startByte!==r||t[o].endByte!==i){let f=r-t[o].startByte,s=i-t[o].startByte;return n[o]instanceof Promise?n[o].then(c=>c.slice(f,s)):n[o].slice(f,s)}else return n[o]}}}var Ve=new TextDecoder,Ft=new WeakMap;function ze(e,t=M){if(Array.isArray(e))return e.map(n=>ze(n,t));if(typeof e!="object")return e;if("metadata"in e){let n=bn(e.metadata),r=e.typed_value&&Ee(e.typed_value,n,t),i=e.value&&fe(Ie(e.value),n,t);return r&&i?{...i,...r}:r??i}return e}function Ee(e,t,n){if(e instanceof Date)return e;if(e&&typeof e=="object"&&!Array.isArray(e)&&!(e instanceof Uint8Array)){if("typed_value"in e&&e.typed_value!==null&&e.typed_value!==void 0)return Ee(e.typed_value,t,n);if("value"in e&&e.value instanceof Uint8Array)return fe(Ie(e.value),t,n);if("typed_value"in e||"value"in e)return null;let r={};for(let[i,o]of Object.entries(e))t.dictionary.includes(i)&&(r[i]=Ee(o,t,n));return r}return e instanceof Uint8Array?fe(Ie(e),t,n):Array.isArray(e)?e.map(r=>Ee(r,t,n)):e}function Ie(e){return{view:new DataView(e.buffer,e.byteOffset,e.byteLength),offset:0}}function bn(e){let t=Ft.get(e.buffer);t||(t=new Map,Ft.set(e.buffer,t));let n=`${e.byteOffset}:${e.byteLength}`,r=t.get(n);if(r)return r;let i=Ie(e),o=i.view.getUint8(i.offset++),f=o&15;if(f!==1)throw new Error(`parquet unsupported variant metadata version: ${f}`);let s=(o>>4&1)===1,c=(o>>6&3)+1,u=V(i,c),l=new Array(u+1);for(let p=0;p<l.length;p++)l[p]=V(i,c);let a=i.offset,d=new Array(u);for(let p=0;p<u;p++){let h=l[p],y=l[p+1],_=new Uint8Array(e.buffer,e.byteOffset+a+h,y-h);d[p]=Ve.decode(_)}let m={dictionary:d,sorted:s};return t.set(n,m),m}function V(e,t){let n=0;for(let r=0;r<t;r++)n|=e.view.getUint8(e.offset+r)<<r*8;return e.offset+=t,n}function fe(e,t,n){let r=e.view.getUint8(e.offset++),i=r&3,o=r>>2;if(i===0)return vn(e,o,n);if(i===2)return Tn(e,o,t,n);if(i===3)return Ln(e,o,t,n);let f=new Uint8Array(e.view.buffer,e.view.byteOffset+e.offset,o);return e.offset+=o,Ve.decode(f)}function vn(e,t,n){switch(t){case 0:return null;case 1:return!0;case 2:return!1;case 3:{let r=e.view.getInt8(e.offset);return e.offset+=1,r}case 4:{let r=e.view.getInt16(e.offset,!0);return e.offset+=2,r}case 5:{let r=e.view.getInt32(e.offset,!0);return e.offset+=4,r}case 6:{let r=e.view.getBigInt64(e.offset,!0);return e.offset+=8,r}case 7:{let r=e.view.getFloat64(e.offset,!0);return e.offset+=8,r}case 8:return je(e,4);case 9:return je(e,8);case 10:return je(e,16);case 11:{let r=e.view.getInt32(e.offset,!0);return e.offset+=4,n.dateFromDays(r)}case 12:case 13:{let r=e.view.getBigInt64(e.offset,!0);return e.offset+=8,n.timestampFromMicroseconds(r)}case 14:{let r=e.view.getFloat32(e.offset,!0);return e.offset+=4,r}case 15:return qt(e);case 16:{let r=qt(e);return Ve.decode(r)}case 17:{let r=e.view.getBigInt64(e.offset,!0);return e.offset+=8,r}case 18:case 19:{let r=e.view.getBigInt64(e.offset,!0);return e.offset+=8,n.timestampFromNanoseconds(r)}case 20:{let r=new Uint8Array(e.view.buffer,e.view.byteOffset+e.offset,16);e.offset+=16;let i=Array.from(r,o=>o.toString(16).padStart(2,"0")).join("");return`${i.slice(0,8)}-${i.slice(8,12)}-${i.slice(12,16)}-${i.slice(16,20)}-${i.slice(20)}`}default:throw new Error(`parquet unsupported variant primitive type: ${t}`)}}function Tn(e,t,n,r){let i=(t&3)+1,o=(t>>2&3)+1,s=t>>4&1?V(e,4):e.view.getUint8(e.offset++),c=new Array(s);for(let a=0;a<s;a++)c[a]=V(e,o);let u=new Array(s+1);for(let a=0;a<u.length;a++)u[a]=V(e,i);let l={};for(let a=0;a<s;a++){let d=n.dictionary[c[a]],m={view:e.view,offset:e.offset+u[a]};l[d]=fe(m,n,r)}return e.offset+=u[u.length-1],l}function Ln(e,t,n,r){let i=t&3,o=t>>2&1,f=i+1,s=V(e,o?4:1),c=new Array(s+1);for(let a=0;a<c.length;a++)c[a]=V(e,f);let u=e.offset,l=new Array(s);for(let a=0;a<s;a++){let d={view:e.view,offset:u+c[a]};l[a]=fe(d,n,r)}return e.offset=u+c[c.length-1],l}function je(e,t){let n=e.view.getUint8(e.offset);e.offset+=1;let r;if(t===4)r=BigInt(e.view.getInt32(e.offset,!0)),e.offset+=4;else if(t===8)r=e.view.getBigInt64(e.offset,!0),e.offset+=8;else{let i=e.view.getBigUint64(e.offset,!0);r=e.view.getBigInt64(e.offset+8,!0)<<64n|i,e.offset+=16}return Number(r)/10**n}function qt(e){let t=e.view.getUint32(e.offset,!0);e.offset+=4;let n=new Uint8Array(e.view.buffer,e.view.byteOffset+e.offset,t);return e.offset+=t,n}function We(e,t,n,r,i){let o=re(i);if(!t?.length&&!n.length){if(!o||!r.length)return r;t=new Array(r.length).fill(o)}let f=t?.length||n.length,s=i.map(({element:p})=>p.repetition_type),c=0,u=[e],l=e,a=0,d=0,m=0;if(n[0])for(;a<s.length-2&&m<n[0];)a++,s[a]!=="REQUIRED"&&(l=l.at(-1),u.push(l),d++),s[a]==="REPEATED"&&m++;for(let p=0;p<f;p++){let h=t?.length?t[p]:o,y=n[p];for(;a&&(y<m||s[a]!=="REPEATED");)s[a]!=="REQUIRED"&&(u.pop(),d--),s[a]==="REPEATED"&&m--,a--;for(l=u.at(-1);(a<s.length-2||s[a+1]==="REPEATED")&&(d<h||s[a+1]==="REQUIRED");){if(a++,s[a]!=="REQUIRED"){let _=[];l.push(_),l=_,u.push(_),d++}s[a]==="REPEATED"&&m++}h===o?l.push(r[c++]):a===s.length-2?l.push(s[a+1]==="REPEATED"?[]:null):l.push([])}if(!e.length)for(let p=0;p<o;p++){let h=[];l.push(h),l=h}return e}function X(e,t,n,r=0){let i=t.path.join("."),o=t.element.repetition_type==="OPTIONAL",f=o?r+1:r;if(gt(t)){let s=t.children[0],c=f;s.children.length===1&&(s=s.children[0],c++),X(e,s,n,c);let u=s.path.join("."),l=e.get(u);if(!l)throw new Error("parquet list column missing values");o&&xe(l,r),e.set(i,l),e.delete(u);return}if(_t(t)){let s=t.children[0].element.name;X(e,t.children[0].children[0],n,f+1),X(e,t.children[0].children[1],n,f+1);let c=e.get(`${i}.${s}.key`),u=e.get(`${i}.${s}.value`);if(!c)throw new Error("parquet map column missing keys");if(!u)throw new Error("parquet map column missing values");if(c.length!==u.length)throw new Error("parquet map column key/value length mismatch");let l=kt(c,u,f);o&&xe(l,r),e.delete(`${i}.${s}.key`),e.delete(`${i}.${s}.value`),e.set(i,l);return}if(t.children.length){let s=t.element.repetition_type==="REQUIRED"?r:r+1,c={};for(let l of t.children){X(e,l,n,s);let a=e.get(l.path.join("."));if(!a)throw new Error("parquet struct missing child data");c[l.element.name]=a}for(let l of t.children)e.delete(l.path.join("."));let u=Yt(c,s);t.element.logical_type?.type==="VARIANT"&&(u=ze(u,n)),o&&xe(u,r),e.set(i,u)}}function xe(e,t){for(let n=0;n<e.length;n++)t?xe(e[n],t-1):e[n]=e[n].length?e[n][0]:null}function kt(e,t,n){let r=[];for(let i=0;i<e.length;i++)if(n)r.push(kt(e[i],t[i],n-1));else if(e[i]){let o={};for(let f=0;f<e[i].length;f++){let s=t[i][f];o[e[i][f]]=s===void 0?null:s}r.push(o)}else r.push(void 0);return r}function Yt(e,t){let n=Object.keys(e),r=e[n[0]]?.length,i=[];for(let o=0;o<r;o++){let f={};for(let s of n){if(e[s].length!==r)throw new Error("parquet struct parsing error");f[s]=e[s][o]}t?i.push(Yt(f,t-1)):i.push(f)}return i}var Gt=[1,10,100,1e3,1e4,1e5,1e6,1e7,1e8,1e9,1e10,1e11,1e12,1e13,1e14,1e15,1e16,1e17,1e18],jt=[1,.1,.01,.001,1e-4,1e-5,1e-6,1e-7,1e-8,1e-9,1e-10,1e-11,1e-12,1e-13,1e-14,1e-15,1e-16,1e-17,1e-18],Rn=Gt.slice(0,11).map(Math.fround),Bn=jt.slice(0,11).map(Math.fround);function He(e,t,n){if(n==="FLOAT")return Sn(e,t);if(n==="DOUBLE")return Pn(e,t);throw new Error(`ALP encoding unsupported type: ${n}`)}function Vt(e){let{view:t}=e,n=t.getUint8(e.offset++);if(n!==0)throw new Error(`ALP unsupported compression mode: ${n}`);let r=t.getUint8(e.offset++);if(r!==0)throw new Error(`ALP unsupported integer encoding: ${r}`);let i=t.getUint8(e.offset++);if(i<3||i>15)throw new Error(`ALP invalid log_vector_size: ${i}`);let o=1<<i,f=t.getInt32(e.offset,!0);e.offset+=4;let s=Math.ceil(f/o),c=e.offset;return e.offset+=s*4,{vectorSize:o,numElements:f,numVectors:s,offsetArrayStart:c}}function Sn(e,t){let{view:n}=e,{vectorSize:r,numElements:i,numVectors:o,offsetArrayStart:f}=Vt(e);if(i!==t)throw new Error(`ALP num_elements ${i} does not match expected ${t}`);let s=new Float32Array(t),c=new Uint8Array(s.buffer);for(let u=0;u<o;u++){e.offset=f+n.getUint32(f+u*4,!0);let l=u*r,a=Math.min(r,i-l),d=n.getUint8(e.offset++),m=n.getUint8(e.offset++),p=n.getUint16(e.offset,!0);e.offset+=2;let h=n.getInt32(e.offset,!0);e.offset+=4;let y=n.getUint8(e.offset++),_=Wt(e,a,y),g=Rn[m],w=Bn[d];for(let A=0;A<a;A++){let E=_[A]+h|0;s[l+A]=Math.fround(Math.fround(E)*g)*w}zt(e,p,4,c,l)}return s}function Pn(e,t){let{view:n}=e,{vectorSize:r,numElements:i,numVectors:o,offsetArrayStart:f}=Vt(e);if(i!==t)throw new Error(`ALP num_elements ${i} does not match expected ${t}`);let s=new Float64Array(t),c=new Uint8Array(s.buffer);for(let u=0;u<o;u++){e.offset=f+n.getUint32(f+u*4,!0);let l=u*r,a=Math.min(r,i-l),d=n.getUint8(e.offset++),m=n.getUint8(e.offset++),p=n.getUint16(e.offset,!0);e.offset+=2;let h=n.getBigInt64(e.offset,!0);e.offset+=8;let y=n.getUint8(e.offset++),_=Gt[m],g=jt[d],w=Number(h);if(y<=32&&Number.isSafeInteger(w)){let A=Wt(e,a,y);for(let E=0;E<a;E++)s[l+E]=(A[E]+w)*_*g}else{let A=Nn(e,a,y);for(let E=0;E<a;E++){let x=BigInt.asIntN(64,A[E]+h);s[l+E]=Number(x)*_*g}}zt(e,p,8,c,l)}return s}function zt(e,t,n,r,i){if(!t)return;let{view:o}=e,f=e.offset,s=f+t*2,c=new Uint8Array(o.buffer,o.byteOffset+s,t*n);for(let u=0;u<t;u++){let l=o.getUint16(f+u*2,!0),a=(i+l)*n;r.set(c.subarray(u*n,(u+1)*n),a)}e.offset=s+t*n}function Wt(e,t,n){let r=new Uint32Array(t);if(!n)return r;let{view:i}=e,o=e.offset,f=2**n,s=0;for(let c=0;c<t;c++){let u=o+(s>>>3),l=s&7,a=i.getUint8(u++)>>>l,d=8-l;for(;d<n;)a+=i.getUint8(u++)*2**d,d+=8;r[c]=a%f,s+=n}return e.offset=o+Math.ceil(t*n/8),r}function Nn(e,t,n){let r=new BigUint64Array(t);if(!n)return r;let{view:i}=e,o=e.offset,f=(1n<<BigInt(n))-1n,s=0n,c=0,u=o;for(let l=0;l<t;l++){for(;c<n;)s|=BigInt(i.getUint8(u++))<<BigInt(c),c+=8;r[l]=s&f,s>>=BigInt(n),c-=n}return e.offset=o+Math.ceil(t*n/8),r}function ee(e,t,n){if(n instanceof Int32Array){On(e,t,n);return}let r=T(e),i=T(e);T(e);let o=he(e),f=0;n[f++]=o;let s=r/i;for(;f<t;){let c=he(e),u=new Uint8Array(i);for(let l=0;l<i;l++)u[l]=e.view.getUint8(e.offset++);for(let l=0;l<i&&f<t;l++){let a=u[l];if(a){let d=0,m=s,p=(1n<<BigInt(a))-1n;for(;m&&f<t;){let h=BigInt(e.view.getUint32(e.offset,!0)>>>d)&p;for(d+=a;d>=32;)d-=32,e.offset+=4,d&&(h|=BigInt(e.view.getUint32(e.offset,!0))<<BigInt(a-d)&p);let y=c+h;o+=y,n[f++]=o,m--}m&&(e.offset+=Math.ceil((m*a+d)/8))}else for(let d=0;d<s&&f<t;d++)o+=c,n[f++]=o}}}function On(e,t,n){let r=T(e),i=T(e);T(e);let o=_e(e),f=0;n[f++]=o;let s=r/i,{view:c}=e;for(;f<t;){let u=Un(e),l=e.offset,a=l+i;for(let d=0;d<i&&f<t;d++){let m=c.getUint8(l+d),p=a+s*m/8,h=0;for(let y=0;y<s&&f<t;y++){let _=0,g=0;for(;g<m;){let w=Math.min(8-h,m-g);g<32&&(_|=(c.getUint8(a)>>>h&(1<<w)-1)<<g),g+=w,h+=w,h===8&&(h=0,a++)}o=o+u+_|0,n[f++]=o}a=p}e.offset=a}}function Un(e){let t=e.offset,n=T(e),r=e.offset-t===5?e.view.getUint8(t+4)>>>4&1:0;return(n>>>1|r<<31)^-(n&1)}function Ze(e,t,n){let r=new Int32Array(t);ee(e,t,r);for(let i=0;i<t;i++)n[i]=new Uint8Array(e.view.buffer,e.view.byteOffset+e.offset,r[i]),e.offset+=r[i]}function Ke(e,t,n){let r=new Int32Array(t);ee(e,t,r);let i=new Int32Array(t);ee(e,t,i);for(let o=0;o<t;o++){let f=new Uint8Array(e.view.buffer,e.view.byteOffset+e.offset,i[o]);r[o]?(n[o]=new Uint8Array(r[o]+i[o]),n[o].set(n[o-1].subarray(0,r[o])),n[o].set(f,r[o])):n[o]=f,e.offset+=i[o]}}function $(e,t,n,r){r===void 0&&(r=e.view.getUint32(e.offset,!0),e.offset+=4);let i=e.offset,o=0;for(;o<n.length;){let f=T(e);if(f&1)o=Dn(e,f,t,n,o);else{let s=f>>>1;Mn(e,s,t,n,o),o+=s}}e.offset=i+r}function Mn(e,t,n,r,i){let o=n+7>>3,f=0;for(let s=0;s<o;s++)f|=e.view.getUint8(e.offset++)<<(s<<3);for(let s=0;s<t;s++)r[i+s]=f}function Dn(e,t,n,r,i){let o=t>>1<<3,f=(1<<n)-1,s=0;if(e.offset<e.view.byteLength)s=e.view.getUint8(e.offset++);else if(f)throw new Error(`parquet bitpack offset ${e.offset} out of range`);let c=8,u=0;for(;o;)u>8?(u-=8,c-=8,s>>>=8):c-u<n?(s|=e.view.getUint8(e.offset)<<c,e.offset++,c+=8):(i<r.length&&(r[i++]=s>>u&f),o--,u+=n);return i}function Je(e,t,n,r){let i=$n(n,r),o=new Uint8Array(t*i);for(let f=0;f<i;f++)for(let s=0;s<t;s++)o[s*i+f]=e.view.getUint8(e.offset++);if(n==="FLOAT")return new Float32Array(o.buffer);if(n==="DOUBLE")return new Float64Array(o.buffer);if(n==="INT32")return new Int32Array(o.buffer);if(n==="INT64")return new BigInt64Array(o.buffer);if(n==="FIXED_LEN_BYTE_ARRAY"){let f=new Array(t);for(let s=0;s<t;s++)f[s]=o.subarray(s*i,(s+1)*i);return f}throw new Error(`parquet byte_stream_split unsupported type: ${n}`)}function $n(e,t){switch(e){case"INT32":case"FLOAT":return 4;case"INT64":case"DOUBLE":return 8;case"FIXED_LEN_BYTE_ARRAY":if(!t)throw new Error("parquet byteWidth missing type_length");return t;default:throw new Error(`parquet unsupported type: ${e}`)}}function se(e,t,n,r){if(n===0)return[];if(t==="BOOLEAN")return Cn(e,n);if(t==="INT32")return Fn(e,n);if(t==="INT64")return qn(e,n);if(t==="INT96")return kn(e,n);if(t==="FLOAT")return Yn(e,n);if(t==="DOUBLE")return Gn(e,n);if(t==="BYTE_ARRAY")return jn(e,n);if(t==="FIXED_LEN_BYTE_ARRAY"){if(!r)throw new Error("parquet missing fixed length");return Vn(e,n,r)}else throw new Error(`parquet unhandled type: ${t}`)}function Cn(e,t){let n=new Array(t);for(let r=0;r<t;r++){let i=e.offset+(r/8|0),o=r%8,f=e.view.getUint8(i);n[r]=(f&1<<o)!==0}return e.offset+=Math.ceil(t/8),n}function Fn(e,t){let n=(e.view.byteOffset+e.offset)%4?new Int32Array(be(e.view.buffer,e.view.byteOffset+e.offset,t*4)):new Int32Array(e.view.buffer,e.view.byteOffset+e.offset,t);return e.offset+=t*4,n}function qn(e,t){let n=(e.view.byteOffset+e.offset)%8?new BigInt64Array(be(e.view.buffer,e.view.byteOffset+e.offset,t*8)):new BigInt64Array(e.view.buffer,e.view.byteOffset+e.offset,t);return e.offset+=t*8,n}function kn(e,t){let n=new Array(t);for(let r=0;r<t;r++){let i=e.view.getBigInt64(e.offset+r*12,!0),o=e.view.getInt32(e.offset+r*12+8,!0);n[r]=BigInt(o)<<64n|i}return e.offset+=t*12,n}function Yn(e,t){let n=(e.view.byteOffset+e.offset)%4?new Float32Array(be(e.view.buffer,e.view.byteOffset+e.offset,t*4)):new Float32Array(e.view.buffer,e.view.byteOffset+e.offset,t);return e.offset+=t*4,n}function Gn(e,t){let n=(e.view.byteOffset+e.offset)%8?new Float64Array(be(e.view.buffer,e.view.byteOffset+e.offset,t*8)):new Float64Array(e.view.buffer,e.view.byteOffset+e.offset,t);return e.offset+=t*8,n}function jn(e,t){let n=new Array(t);for(let r=0;r<t;r++){let i=e.view.getUint32(e.offset,!0);e.offset+=4,n[r]=new Uint8Array(e.view.buffer,e.view.byteOffset+e.offset,i),e.offset+=i}return n}function Vn(e,t,n){let r=new Array(t);for(let i=0;i<t;i++)r[i]=new Uint8Array(e.view.buffer,e.view.byteOffset+e.offset,n),e.offset+=n;return r}function be(e,t,n){let r=new ArrayBuffer(n);return new Uint8Array(r).set(new Uint8Array(e,t,n)),r}var zn=[0,255,65535,16777215,4294967295];function Ht(e,t,n,r,i){for(let o=0;o<i;o++)n[r+o]=e[t+o]}function Zt(e,t){let n=e.byteLength,r=t.byteLength,i=0,o=0;for(;i<n;){let f=e[i];if(i++,f<128)break}if(r&&i>=n)throw new Error("invalid snappy length header");for(;i<n;){let f=e[i],s=0;if(i++,i>=n)throw new Error("missing eof marker");if((f&3)===0){let c=(f>>>2)+1;if(c>60){if(i+3>=n)throw new Error("snappy error literal pos + 3 >= inputLength");let u=c-60;c=e[i]+(e[i+1]<<8)+(e[i+2]<<16)+(e[i+3]<<24),c=(c&zn[u])+1,i+=u}if(i+c>n)throw new Error("snappy error literal exceeds input length");Ht(e,i,t,o,c),i+=c,o+=c}else{let c=0;switch(f&3){case 1:s=(f>>>2&7)+4,c=e[i]+(f>>>5<<8),i++;break;case 2:if(n<=i+1)throw new Error("snappy error end of input");s=(f>>>2)+1,c=e[i]+(e[i+1]<<8),i+=2;break;case 3:if(n<=i+3)throw new Error("snappy error end of input");s=(f>>>2)+1,c=e[i]+(e[i+1]<<8)+(e[i+2]<<16)+(e[i+3]<<24),i+=4;break;default:break}if(c===0||isNaN(c))throw new Error(`invalid offset ${c} pos ${i} inputLength ${n}`);if(c>o)throw new Error("cannot copy from before start of buffer");Ht(t,o-c,t,o,s),o+=s}}if(o!==r)throw new Error("premature end of input")}function Kt(e,t,{type:n,element:r,schemaPath:i}){let o=new DataView(e.buffer,e.byteOffset,e.byteLength),f={view:o,offset:0},s,c=Wn(f,t,i),{definitionLevels:u,numNulls:l}=Hn(f,t,i),a=t.num_values-l;if(t.encoding==="PLAIN")s=se(f,n,a,r.type_length);else if(t.encoding==="PLAIN_DICTIONARY"||t.encoding==="RLE_DICTIONARY"||t.encoding==="RLE"){let d=n==="BOOLEAN"?1:o.getUint8(f.offset++);d?(s=new Array(a),n==="BOOLEAN"?($(f,d,s),s=s.map(m=>!!m)):$(f,d,s,o.byteLength-f.offset)):s=new Uint8Array(a)}else if(t.encoding==="BYTE_STREAM_SPLIT")s=Je(f,a,n,r.type_length);else if(t.encoding==="ALP")s=He(f,a,n);else if(t.encoding==="DELTA_BINARY_PACKED")s=n==="INT32"?new Int32Array(a):new BigInt64Array(a),ee(f,a,s);else if(t.encoding==="DELTA_LENGTH_BYTE_ARRAY")s=new Array(a),Ze(f,a,s);else if(t.encoding==="DELTA_BYTE_ARRAY")s=new Array(a),Ke(f,a,s);else throw new Error(`parquet unsupported encoding: ${t.encoding}`);return{definitionLevels:u,repetitionLevels:c,dataPage:s}}function Wn(e,t,n){if(n.length>1){let r=Ue(n);if(r){let i=new Array(t.num_values);return $(e,Te(r),i),i}}return[]}function Hn(e,t,n){let r=re(n);if(!r)return{definitionLevels:[],numNulls:0};let i=new Array(t.num_values);$(e,Te(r),i);let o=t.num_values;for(let f of i)f===r&&o--;return o===0&&(i.length=0),{definitionLevels:i,numNulls:o}}function ve(e,t,n,r){let i,o=r?.[n];if(n==="UNCOMPRESSED")i=e;else if(o)i=o(e,t);else if(n==="SNAPPY")i=new Uint8Array(t),Zt(e,i);else throw new Error(`parquet unsupported compression codec: ${n}`);if(i?.length!==t)throw new Error(`parquet decompressed page length ${i?.length} does not match header ${t}`);return i}function Jt(e,t,n){let i={view:new DataView(e.buffer,e.byteOffset,e.byteLength),offset:0},{type:o,element:f,schemaPath:s,codec:c,compressors:u}=n,l=t.data_page_header_v2;if(!l)throw new Error("parquet data page header v2 is undefined");let a=Zn(i,l,s);i.offset=l.repetition_levels_byte_length;let d=Kn(i,l,s),m=t.uncompressed_page_size-l.definition_levels_byte_length-l.repetition_levels_byte_length,p=e.subarray(i.offset);l.is_compressed!==!1&&m&&(p=ve(p,m,c,u));let h=new DataView(p.buffer,p.byteOffset,p.byteLength),y={view:h,offset:0},_,g=l.num_values-l.num_nulls;if(l.encoding==="PLAIN")_=se(y,o,g,f.type_length);else if(l.encoding==="RLE")_=new Array(g),$(y,1,_),_=_.map(w=>!!w);else if(l.encoding==="PLAIN_DICTIONARY"||l.encoding==="RLE_DICTIONARY"){let w=h.getUint8(y.offset++);_=new Array(g),$(y,w,_,m-1)}else if(l.encoding==="DELTA_BINARY_PACKED")_=o==="INT32"?new Int32Array(g):new BigInt64Array(g),ee(y,g,_);else if(l.encoding==="DELTA_LENGTH_BYTE_ARRAY")_=new Array(g),Ze(y,g,_);else if(l.encoding==="DELTA_BYTE_ARRAY")_=new Array(g),Ke(y,g,_);else if(l.encoding==="BYTE_STREAM_SPLIT")_=Je(y,g,o,f.type_length);else if(l.encoding==="ALP")_=He(y,g,o);else throw new Error(`parquet unsupported encoding: ${l.encoding}`);return{definitionLevels:d,repetitionLevels:a,dataPage:_}}function Zn(e,t,n){let r=Ue(n);if(!r)return[];let i=new Array(t.num_values);return $(e,Te(r),i,t.repetition_levels_byte_length),i}function Kn(e,t,n){let r=re(n);if(r){let i=new Array(t.num_values);return $(e,Te(r),i,t.definition_levels_byte_length),i}}function Te(e){return 32-Math.clz32(e)}function Qe(e,{groupStart:t,selectStart:n,selectEnd:r},i,o){let{pathInSchema:f,schemaPath:s}=i,c=Me(s),u=[],l,a,d=0,m=0,p=o&&(()=>{a&&o({pathInSchema:f,columnData:a,rowStart:t+d-a.length,rowEnd:t+d})});for(;(c?d<r:e.offset<e.view.byteLength-1)&&!(e.offset>=e.view.byteLength-1);){let h=Jn(e);if(h.type==="DICTIONARY_PAGE"){let{data:y}=Qt(e,h,i,l,void 0,0);y&&(l=Pe(y,i))}else{let y=a?.length||0,_=Qt(e,h,i,l,a,n-d);_.skipped?(u.length||(m+=_.skipped),d+=_.skipped):_.data&&a===_.data?d+=_.data.length-y:_.data&&_.data.length&&(p?.(),u.push(_.data),d+=_.data.length,a=_.data)}}return p?.(),{data:u,skipped:m}}function Qt(e,t,n,r,i,o){let{type:f,element:s,schemaPath:c,codec:u,compressors:l}=n,a=new Uint8Array(e.view.buffer,e.view.byteOffset+e.offset,t.compressed_page_size);if(e.offset+=t.compressed_page_size,t.type==="DATA_PAGE"){let d=t.data_page_header;if(!d)throw new Error("parquet data page header is undefined");if(o>d.num_values&&Me(c))return{skipped:d.num_values};let m=ve(a,Number(t.uncompressed_page_size),u,l),{definitionLevels:p,repetitionLevels:h,dataPage:y}=Kt(m,d,n),_=Se(y,r,d.encoding,n),g=Array.isArray(i)?i:[];return{skipped:0,data:We(g,p,h,_,c)}}else if(t.type==="DATA_PAGE_V2"){let d=t.data_page_header_v2;if(!d)throw new Error("parquet data page header v2 is undefined");if(o>d.num_rows)return{skipped:d.num_rows};let{definitionLevels:m,repetitionLevels:p,dataPage:h}=Jt(a,t,n),y=Se(h,r,d.encoding,n),_=Array.isArray(i)?i:[];return{skipped:0,data:We(_,m,p,y,c)}}else if(t.type==="DICTIONARY_PAGE"){let d=t.dictionary_page_header;if(!d)throw new Error("parquet dictionary page header is undefined");let m=ve(a,Number(t.uncompressed_page_size),u,l),p={view:new DataView(m.buffer,m.byteOffset,m.byteLength),offset:0};return{skipped:0,data:se(p,f,d.num_values,s.type_length)}}else throw new Error(`parquet unsupported page type: ${t.type}`)}function Jn(e){let t=N(e),n=de[t.field_1],r=t.field_2,i=t.field_3,o=t.field_4,f=t.field_5&&{num_values:t.field_5.field_1,encoding:U[t.field_5.field_2],definition_level_encoding:U[t.field_5.field_3],repetition_level_encoding:U[t.field_5.field_4],statistics:Xt(t.field_5.field_5)},s=t.field_6,c=t.field_7&&{num_values:t.field_7.field_1,encoding:U[t.field_7.field_2],is_sorted:t.field_7.field_3},u=t.field_8&&{num_values:t.field_8.field_1,num_nulls:t.field_8.field_2,num_rows:t.field_8.field_3,encoding:U[t.field_8.field_4],definition_levels_byte_length:t.field_8.field_5,repetition_levels_byte_length:t.field_8.field_6,is_compressed:t.field_8.field_7===void 0?!0:t.field_8.field_7,statistics:Xt(t.field_8.field_8)};return{type:n,uncompressed_page_size:r,compressed_page_size:i,crc:o,data_page_header:f,index_page_header:s,dictionary_page_header:c,data_page_header_v2:u}}function Xt(e){return e&&{max:e.field_1,min:e.field_2,null_count:e.field_3,distinct_count:e.field_4,max_value:e.field_5,min_value:e.field_6,is_max_value_exact:e.field_7,is_min_value_exact:e.field_8}}function tn(e,{metadata:t},n){let r=[],i=R(t);for(let o of n.chunks){let{path_in_schema:f}=o.columnMetadata,s=Oe(i,f),c={pathInSchema:f,element:s[s.length-1].element,schemaPath:s,...e,...o.columnMetadata,parsers:{...M,...e.parsers}},{startByte:u,endByte:l}=o.range;"pageLocations"in o?r.push({pathInSchema:f,data:en(e,n,o,o.pageLocations,c)}):"offsetIndex"in o?r.push({pathInSchema:f,data:Promise.resolve(e.file.slice(o.offsetIndex.startByte,o.offsetIndex.endByte)).then(a=>{let d=ie({view:new DataView(a),offset:0}).page_locations;return en(e,n,o,d,c)})}):r.push({pathInSchema:f,data:Promise.resolve(e.file.slice(u,l)).then(a=>{let d={view:new DataView(a),offset:0};return Qe(d,n,c,e.onPage)})})}return{groupStart:n.groupStart,groupRows:n.groupRows,selectStart:n.selectStart,selectEnd:n.selectEnd,asyncColumns:r}}async function en(e,t,n,r,i){let{data_page_offset:o,dictionary_page_offset:f}=n.columnMetadata,{selectStart:s,selectEnd:c}=t,{startByte:u,endByte:l}=n.range,a=-1,d=f||o<r[0].offset;for(let g=0;g<r.length;g++){let w=r[g],A=Number(w.first_row_index),E=g+1<r.length?Number(r[g+1].first_row_index):t.groupRows;a<0&&E>s&&(u=Number(w.offset),a=A),A<c&&(l=Number(w.offset)+w.compressed_page_size)}a<0&&(a=0);let m;if(d&&a){let g=Number(r[0].offset)-n.range.startByte,[w,A]=await Promise.all([e.file.slice(n.range.startByte,Number(r[0].offset)),e.file.slice(u,l)]),E=new Uint8Array(g+A.byteLength);E.set(new Uint8Array(w,0,g)),E.set(new Uint8Array(A),g),m=new DataView(E.buffer)}else d?m=new DataView(await e.file.slice(n.range.startByte,l)):m=new DataView(await e.file.slice(u,l));let p={view:m,offset:0},h=a?{...t,groupStart:t.groupStart+a,selectStart:t.selectStart-a,selectEnd:t.selectEnd-a}:t,{data:y,skipped:_}=Qe(p,h,i,e.onPage);return{data:y,skipped:a+_}}async function Xe({asyncColumns:e},t,n,r,i){let o=await Promise.all(e.map(a=>a.data.then(({skipped:d,data:m})=>({skipped:d,data:Ye(m)})))),f=n-t;if(i==="object"){let a=Array(f);for(let d=0;d<f;d++){let m={};for(let p=0;p<e.length;p++){let{data:h,skipped:y}=o[p];m[e[p].pathInSchema[0]]=h[t+d-y]}a[d]=m}return a}let s=e.map(a=>a.pathInSchema[0]).filter(a=>!r||r.includes(a)),c=r??s,u=c.map(a=>e.findIndex(d=>d.pathInSchema[0]===a)),l=Array(f);for(let a=0;a<f;a++){let d=Array(e.length);for(let m=0;m<c.length;m++){let p=u[m];if(p<0)throw new Error(`parquet column not found: ${c[m]}`);let{data:h,skipped:y}=o[p];d[m]=h[t+a-y]}l[a]=d}return l}function et(e,t,n){let{asyncColumns:r}=e,i={...M,...n},o=[];for(let f of t.children)if(f.children.length){let s=r.filter(c=>c.pathInSchema[0]===f.element.name);if(!s.length)continue;o.push({pathInSchema:f.path,data:(async()=>{let c=await Promise.all(s.map(p=>p.data)),u=new Map,l=c.map(({data:p})=>Ye(p)),a=Math.max(e.selectStart??0,...c.map(p=>p.skipped)),d=Math.min(e.selectEnd??1/0,...c.map((p,h)=>p.skipped+l[h].length));for(let p=0;p<s.length;p++){let h=a-c[p].skipped,y=Math.max(0,d-a);u.set(s[p].pathInSchema.join("."),l[p].slice(h,h+y))}X(u,f,i);let m=u.get(f.element.name);if(!m)throw new Error("parquet column data not assembled");return{data:[m],skipped:a}})()})}else{let s=r.find(c=>c.pathInSchema[0]===f.element.name);s&&o.push(s)}return{...e,asyncColumns:o}}async function nn(e){let t=await Qn(e);return{options:t,plan:Nt(t)}}async function Qn(e){let t=e.metadata??await G(e.file,e),n=R(t).children.map(f=>f.element.name),i=Ae(e.filter).filter(f=>!n.includes(f));if(i.length)throw new Error(`parquet filter columns not found: ${i.join(", ")}`);if(e.columns){let f=e.columns.filter(s=>!n.includes(s));if(f.length)throw new Error(`parquet column not found: ${f[0]}`)}let o={...e,metadata:t};return o=await Xn(o),o=await er(o),o}function rn(e,t){let n={...e,file:Ge(e.file,t)};return t.groups.map(r=>tn(n,t,r))}async function Xn(e){if(!e.useBloomFilters||!e.filter||!e.metadata)return e;let t=R(e.metadata),n={};for(let i of t.children)n[i.element.name]=i.element;let r=await Mt({file:e.file,metadata:e.metadata,filter:e.filter,filterStrict:e.filterStrict});return{...e,bloomFiltersByGroup:r,schemaElements:n}}async function er(e){if(!e.usePageIndex||!e.filter||!e.metadata)return e;let{pageRangesByGroup:t,pageLocationsByGroup:n}=await Dt({file:e.file,metadata:e.metadata,filter:e.filter,filterStrict:e.filterStrict,rowStart:e.rowStart,rowEnd:e.rowEnd,columns:e.columns,bloomFiltersByGroup:e.bloomFiltersByGroup,schemaElements:e.schemaElements,parsers:e.parsers});return{...e,pageRangesByGroup:t,pageLocationsByGroup:n}}var on=Symbol("rowIndex");async function nt(e){e.metadata??(e.metadata=await G(e.file,e));let{rowStart:t=0,rowEnd:n,columns:r,onChunk:i,onComplete:o,rowFormat:f,filter:s,filterStrict:c=!0}=e;if(s&&f!=="object")throw new Error('parquet filter requires rowFormat: "object"');if(e.includeRowIndex&&f!=="object")throw new Error('parquet includeRowIndex requires rowFormat: "object"');let u=Ae(s),l=r;if(r&&u.length){let g=new Set(r),w=u.filter(A=>!g.has(A));w.length&&(l=[...r,...w])}let a=l===r?e:{...e,columns:l},d=await nn(a),m=d.options,p=l!==r,h=rn(m,d.plan);if(!o&&!i){await tt(h);return}if(!m.metadata)throw new Error("parquet requires metadata");let y=R(m.metadata),_=h.map(g=>et(g,y,e.parsers));if(i)for(let g of _)for(let w of g.asyncColumns)w.data.then(({data:A,skipped:E})=>{let x=g.groupStart+E;for(let I of A)i({columnName:w.pathInSchema[0],columnData:I,rowStart:x,rowEnd:x+I.length}),x+=I.length},()=>{});if(o){await tt(_);let g=[];for(let w of _){let A=w.selectStart??Math.max(t-w.groupStart,0),E=w.selectEnd??Math.min((n??1/0)-w.groupStart,w.groupRows),x=f==="object"?await Xe(w,A,E,l,"object"):await Xe(w,A,E,r,"array");if(e.includeRowIndex)for(let I=0;I<x.length;I++)Object.defineProperty(x[I],on,{value:w.groupStart+A+I});if(s){for(let I of x)if(F(I,s,c)){if(p&&r)for(let B of u)r.includes(B)||delete I[B];g.push(I)}}else ke(g,x)}o(g)}else await tt(_)}async function tt(e){let t=e.flatMap(i=>i.asyncColumns.map(o=>o.data)),r=(await Promise.allSettled(t)).find(i=>i.status==="rejected");if(r)throw r.reason}window.hyparquet={parquetRead:nt,parquetMetadataAsync:G};})();
+</script>
+<script>(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const D2R = Math.PI / 180, R_NM = 3440.065;
+const canvas = $('scope'), ctx = canvas.getContext('2d');
+const prof = $('prof'), pctx = prof.getContext('2d');
+
+// ------------------------------------------------------------------ state
+const S = {
+  ready: false, playing: false, speed: 10, now: 0, tMin: 0, tMax: 0, step: 5,
+  center: { lat: 0, lon: 0 }, vcx: 0, vcy: 0, scale: 1, fitScale: 1,
+  sel: -1, dirty: true, W: 300, H: 300, dpr: 1, cursor: null,
+  ext: { minX: 0, maxX: 0, minY: 0, maxY: 0 }
+};
+let D = null;               // dataset (see setDataset)
+let VIS = [];               // aircraft shown this frame
+let ALERTS = [];            // STCA results
+const ALERT_LEVEL = new Map();   // flight index -> 1 (amber) | 2 (red)
+let GEO = [];               // projected map outline polylines
+let lastSlow = 0;           // last time the slow panels were refreshed
+let lastProf = -1;          // flight index of the altitude profile drawn
+
+// ------------------------------------------------------------- projection
+function project(lat, lon, c) {
+  const p = lat * D2R, l = lon * D2R, p0 = c.lat * D2R, l0 = c.lon * D2R, dl = l - l0;
+  const cosc = Math.sin(p0) * Math.sin(p) + Math.cos(p0) * Math.cos(p) * Math.cos(dl);
+  const cc = Math.acos(Math.max(-1, Math.min(1, cosc)));
+  const k = cc < 1e-9 ? 1 : cc / Math.sin(cc);
+  return [R_NM * k * Math.cos(p) * Math.sin(dl),
+          R_NM * k * (Math.cos(p0) * Math.sin(p) - Math.sin(p0) * Math.cos(p) * Math.cos(dl))];
+}
+function unproject(x, y, c) {
+  const rho = Math.hypot(x, y);
+  if (rho < 1e-9) return [c.lat, c.lon];
+  const cc = rho / R_NM, p0 = c.lat * D2R;
+  const phi = Math.asin(Math.cos(cc) * Math.sin(p0) + y * Math.sin(cc) * Math.cos(p0) / rho);
+  const lam = c.lon * D2R + Math.atan2(x * Math.sin(cc),
+              rho * Math.cos(p0) * Math.cos(cc) - y * Math.sin(p0) * Math.sin(cc));
+  return [phi / D2R, lam / D2R];
+}
+
+// ---------------------------------------------------------------- helpers
+const pad = (v, n) => String(v).padStart(n, '0');
+const fmtClock = t => new Date(t * 1000).toISOString().slice(11, 19);
+const fmtDate = t => new Date(t * 1000).toISOString().slice(0, 10);
+const fmtHM = t => new Date(t * 1000).toISOString().slice(11, 16);
+const fmtLat = v => Math.abs(v).toFixed(4) + (v >= 0 ? 'N' : 'S');
+const fmtLon = v => Math.abs(v).toFixed(4) + (v >= 0 ? 'E' : 'W');
+const flText = alt => 'FL' + pad(Math.max(0, Math.round(alt / 100)), 3);
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const dirty = () => { S.dirty = true; };
+function status(msg, bad) {
+  const el = $('status'); el.textContent = msg; el.classList.toggle('bad', !!bad);
+}
+const trendOf = vr => vr >= 300 ? '↑' : (vr <= -300 ? '↓' : '–');
+const phaseOf = (vr, alt) => vr >= 300 ? 'Climb' : (vr <= -300 ? 'Descent' : (alt >= 25000 ? 'Cruise' : 'Level'));
+const EMERG = { '7500': 'HIJACK', '7600': 'RADIO FAILURE', '7700': 'EMERGENCY' };
+
+// ---------------------------------------------------------------- dataset
+function setDataset(raw, name) {
+  const n = raw.n;
+  const fs = [], fn = [], ft0 = [], call = [], icao = [], reg = [], type = [], cat = [], fid = [], q = [], iq = [];
+  let start = 0;
+  for (let i = 1; i <= n; i++) {
+    if (i === n || raw.fid[i] !== raw.fid[start]) {
+      const cnt = i - start;
+      if (cnt >= 3) {
+        fs.push(start); fn.push(cnt); ft0.push(raw.T[start]);
+        fid.push(raw.fid[start]);
+        icao.push(raw.icao ? raw.icao[start] : raw.fid[start].split('_')[0]);
+        reg.push(raw.reg ? raw.reg[start] : '');
+        type.push(raw.type ? raw.type[start] : '');
+        cat.push(raw.cat ? raw.cat[start] : '');
+        const c0 = raw.call ? raw.call[start] : '';
+        call.push(c0 || icao[icao.length - 1]);
+        let s = 0; for (let k = start; k < i; k++) s += raw.INT[k];
+        iq.push(s / cnt);
+        q.push((call[call.length - 1] + ' ' + icao[icao.length - 1] + ' ' + reg[reg.length - 1] + ' ' + type[type.length - 1]).toLowerCase());
+      }
+      start = i;
+    }
+  }
+  if (!fs.length) throw new Error('No flights found in this file.');
+
+  // time step (median over the first flights)
+  const diffs = [];
+  for (let k = 0; k < Math.min(60, fs.length); k++) diffs.push(raw.T[fs[k] + 1] - raw.T[fs[k]]);
+  diffs.sort((a, b) => a - b);
+  const step = diffs[diffs.length >> 1] || 5;
+
+  // centre of the data, then project every point
+  let la0 = 90, la1 = -90, lo0 = 180, lo1 = -180;
+  for (let i = 0; i < n; i++) {
+    const a = raw.LAT[i], b = raw.LON[i];
+    if (a < la0) la0 = a; if (a > la1) la1 = a; if (b < lo0) lo0 = b; if (b > lo1) lo1 = b;
+  }
+  const center = { lat: (la0 + la1) / 2, lon: (lo0 + lo1) / 2 };
+  const PX = new Float32Array(n), PY = new Float32Array(n);
+  let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+  for (let i = 0; i < n; i++) {
+    const p = project(raw.LAT[i], raw.LON[i], center);
+    PX[i] = p[0]; PY[i] = p[1];
+    if (p[0] < minX) minX = p[0]; if (p[0] > maxX) maxX = p[0];
+    if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1];
+  }
+  let tMin = 1e18, tMax = -1e18;
+  for (let k = 0; k < fs.length; k++) {
+    tMin = Math.min(tMin, ft0[k]); tMax = Math.max(tMax, ft0[k] + (fn[k] - 1) * step);
+  }
+
+  D = { name, n, nf: fs.length, FS: fs, FN: fn, FT0: ft0, call, icao, reg, type, cat, fid, FSEARCH: q, IQ: iq,
+        PX, PY, LAT: raw.LAT, LON: raw.LON, ALT: raw.ALT, GS: raw.GS, TRK: raw.TRK, VR: raw.VR, INT: raw.INT, SQ: raw.SQ,
+        hasSq: !!raw.hasSq };
+  S.step = step; S.center = center; S.tMin = tMin; S.tMax = tMax; S.now = tMin;
+  S.ext = { minX, maxX, minY, maxY };
+  S.sel = -1; S.ready = true; GEO = [];
+  ALERTS = []; ALERT_LEVEL.clear();
+  const sl = $('timeSlider'); sl.min = 0; sl.max = Math.ceil(tMax - tMin); sl.value = 0;
+  $('empty').style.display = 'none';
+  fitView();
+  $('selectedBody').hidden = true; $('noSel').hidden = false;
+  status(D.name + ' – ' + D.nf.toLocaleString() + ' flights, ' + n.toLocaleString() + ' points, ' +
+         fmtDate(tMin) + ' ' + fmtHM(tMin) + '–' + fmtHM(tMax) + ' UTC, step ' + step + ' s' +
+         (D.hasSq ? '' : ' (no squawk data in this file)'));
+  setPlaying(false);
+  dirty();
+}
+
+function fitView() {
+  const e = S.ext, w = Math.max(10, e.maxX - e.minX), h = Math.max(10, e.maxY - e.minY);
+  S.vcx = (e.minX + e.maxX) / 2; S.vcy = (e.minY + e.maxY) / 2;
+  S.fitScale = Math.min(S.W / (w * 1.15), S.H / (h * 1.15));
+  S.scale = S.fitScale;
+  dirty();
+}
+
+// ----------------------------------------------------------- parquet load
+async function loadParquetBuffer(buf, name) {
+  status('Reading ' + name + ' …');
+  const file = { byteLength: buf.byteLength, slice: (s, e) => buf.slice(s, e) };
+  const meta = await hyparquet.parquetMetadataAsync(file);
+  const n = Number(meta.num_rows);
+  const have = new Set(meta.schema.map(s => s.name));
+  const must = ['flight_id', 't', 'lat', 'lon', 'alt_ft'];
+  const miss = must.filter(c => !have.has(c));
+  if (miss.length) {
+    throw new Error('Missing columns: ' + miss.join(', ') +
+      '. Open a flights file written by prepare_training_data.py clean (not a raw download).');
+  }
+  const store = {
+    flight_id: new Array(n), icao: new Array(n), callsign: new Array(n), reg: new Array(n), type: new Array(n),
+    squawk: new Array(n), category: new Array(n),
+    t: new Float64Array(n), lat: new Float64Array(n), lon: new Float64Array(n),
+    alt_ft: new Float32Array(n), gs_kt: new Float32Array(n), track_deg: new Float32Array(n),
+    vrate_fpm: new Float32Array(n), interpolated: new Uint8Array(n)
+  };
+  const strCols = new Set(['flight_id', 'icao', 'callsign', 'reg', 'type', 'squawk', 'category']);
+  const want = Object.keys(store).filter(c => have.has(c));
+  await hyparquet.parquetRead({
+    file, metadata: meta, columns: want,
+    onChunk: c => {
+      const dst = store[c.columnName], src = c.columnData, rs = Number(c.rowStart), cn = c.columnName;
+      if (!dst) return;
+      if (strCols.has(cn)) { for (let i = 0; i < src.length; i++) dst[rs + i] = src[i] == null ? '' : String(src[i]); }
+      else if (cn === 'interpolated') { for (let i = 0; i < src.length; i++) dst[rs + i] = src[i] ? 1 : 0; }
+      else { for (let i = 0; i < src.length; i++) { const v = src[i]; dst[rs + i] = v == null ? NaN : Number(v); } }
+    }
+  });
+  const hasSq = have.has('squawk') && store.squawk.some(s => s);
+  setDataset({
+    n, fid: store.flight_id, icao: have.has('icao') ? store.icao : null,
+    call: have.has('callsign') ? store.callsign : null, reg: have.has('reg') ? store.reg : null,
+    type: have.has('type') ? store.type : null, cat: have.has('category') ? store.category : null,
+    SQ: hasSq ? store.squawk : null, hasSq,
+    T: store.t, LAT: store.lat, LON: store.lon, ALT: store.alt_ft, GS: store.gs_kt,
+    TRK: store.track_deg, VR: store.vrate_fpm, INT: store.interpolated
+  }, name);
+}
+
+// ------------------------------------------------------------------- demo
+function buildDemo() {
+  const c = { lat: 35.55, lon: 139.78 }, step = 5, T0 = 1741190400;
+  const rows = []; let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const types = ['B738', 'A320', 'B77W', 'A359', 'B789', 'E190', 'A21N', 'B763'];
+  const flights = [];
+  const add = (x, y, hdg, gs, alt, vr, t0, dur, sq) => flights.push({ x, y, hdg, gs, alt, vr, t0, dur, sq });
+  for (let i = 0; i < 70; i++) {
+    const ang = rnd() * 2 * Math.PI, r = 20 + rnd() * 140;
+    const vrs = [0, 0, 1800, -1800, 2400, -2200][Math.floor(rnd() * 6)];
+    add(Math.sin(ang) * r, Math.cos(ang) * r, rnd() * 360, 220 + rnd() * 260, 4000 + rnd() * 34000, vrs,
+        Math.floor(rnd() * 400), 900 + Math.floor(rnd() * 1500), String(1000 + Math.floor(rnd() * 6000)));
+  }
+  // head-on pairs at the same level, to exercise the conflict alert
+  for (let k = 0; k < 3; k++) {
+    add(-70, -40 + k * 40, 90, 420, 33000, 0, 0, 1500, '2' + (200 + k) + '0');
+    add(70, -38 + k * 40, 270, 400, 33000 - (k === 2 ? 700 : 0), 0, 0, 1500, '3' + (300 + k) + '0');
+  }
+  flights[3].sq = '7700';
+  let total = 0; flights.forEach(f => { f.n = Math.floor(f.dur / step) + 1; total += f.n; });
+  const n = total;
+  const raw = {
+    n, fid: new Array(n), icao: new Array(n), call: new Array(n), reg: new Array(n), type: new Array(n),
+    cat: new Array(n), SQ: new Array(n), hasSq: true, T: new Float64Array(n), LAT: new Float64Array(n),
+    LON: new Float64Array(n), ALT: new Float32Array(n), GS: new Float32Array(n), TRK: new Float32Array(n),
+    VR: new Float32Array(n), INT: new Uint8Array(n)
+  };
+  let r = 0;
+  flights.forEach((f, idx) => {
+    const id = 'sim' + pad(idx, 3), cs = 'DEMO' + (101 + idx), ty = types[idx % types.length];
+    const sp = f.gs / 3600, hr = f.hdg * D2R;
+    for (let i = 0; i < f.n; i++, r++) {
+      const t = i * step, x = f.x + Math.sin(hr) * sp * t, y = f.y + Math.cos(hr) * sp * t;
+      const ll = unproject(x, y, c);
+      raw.fid[r] = id + '_' + (T0 + f.t0); raw.icao[r] = id; raw.call[r] = cs; raw.reg[r] = ''; raw.type[r] = ty;
+      raw.cat[r] = 'A3'; raw.SQ[r] = f.sq;
+      raw.T[r] = T0 + f.t0 + t; raw.LAT[r] = ll[0]; raw.LON[r] = ll[1];
+      raw.ALT[r] = clamp(f.alt + f.vr * t / 60, 800, 41000); raw.GS[r] = f.gs;
+      raw.TRK[r] = f.hdg; raw.VR[r] = f.vr; raw.INT[r] = 0;
+    }
+  });
+  setDataset(raw, 'Demo traffic (synthetic)');
+}
+
+// --------------------------------------------------------------- sampling
+function sample(fi, T) {
+  const n = D.FN[fi], f = (T - D.FT0[fi]) / S.step;
+  if (f < 0 || f > n - 1) return null;
+  let i = Math.floor(f); if (i > n - 2) i = n - 2;
+  const a = f - i, r = D.FS[fi] + i;
+  const lerp = (arr) => arr[r] + (arr[r + 1] - arr[r]) * a;
+  const dT = ((D.TRK[r + 1] - D.TRK[r] + 540) % 360) - 180;
+  return {
+    fi, r, i, a,
+    x: lerp(D.PX), y: lerp(D.PY), lat: lerp(D.LAT), lon: lerp(D.LON),
+    alt: lerp(D.ALT), gs: lerp(D.GS) || 0, vr: lerp(D.VR) || 0,
+    trk: ((D.TRK[r] + dT * a) % 360 + 360) % 360,
+    sq: D.SQ ? D.SQ[a < 0.5 ? r : r + 1] : '',
+    interp: D.INT[a < 0.5 ? r : r + 1] === 1,
+    sx: 0, sy: 0
+  };
+}
+
+function settings() {
+  return {
+    flMin: Number($('flMin').value), flMax: Number($('flMax').value),
+    text: $('textFilter').value.trim().toLowerCase(),
+    labels: $('labelMode').value, color: $('colorMode').value,
+    trails: $('optTrail').checked, trailSec: Number($('trailSec').value),
+    vec: Number($('vecMin').value), rings: $('optRings').checked,
+    dim: $('optDim').checked, stca: $('optStca').checked, follow: $('optFollow').checked
+  };
+}
+
+function computeVisible(cfg) {
+  VIS = [];
+  if (!S.ready) return;
+  const lo = Math.min(cfg.flMin, cfg.flMax) * 100, hi = Math.max(cfg.flMin, cfg.flMax) * 100;
+  for (let fi = 0; fi < D.nf; fi++) {
+    const t0 = D.FT0[fi];
+    if (S.now < t0 || S.now > t0 + (D.FN[fi] - 1) * S.step) continue;
+    const a = sample(fi, S.now);
+    if (!a) continue;
+    if (a.alt < lo || a.alt > hi) { if (fi !== S.sel) continue; }
+    if (cfg.text && D.FSEARCH[fi].indexOf(cfg.text) < 0 && !(a.sq && a.sq.indexOf(cfg.text) === 0)) { if (fi !== S.sel) continue; }
+    VIS.push(a);
+  }
+}
+
+// -------------------------------------------------------------------- STCA
+function computeSTCA(cfg) {
+  ALERTS = []; ALERT_LEVEL.clear();
+  if (!cfg.stca || !S.ready) return;
+  const L = Number($('stcaLook').value), HN = Number($('stcaH').value), VF = Number($('stcaV').value);
+  const n = VIS.length;
+  for (let i = 0; i < n; i++) {
+    const a = VIS[i], sp = a.gs / 3600;
+    a.vx = Math.sin(a.trk * D2R) * sp; a.vy = Math.cos(a.trk * D2R) * sp; a.vz = a.vr / 60;
+  }
+  for (let i = 0; i < n; i++) {
+    const a = VIS[i];
+    for (let j = i + 1; j < n; j++) {
+      const b = VIS[j];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      if (Math.hypot(dx, dy) > HN + (a.gs + b.gs) / 3600 * L) continue;
+      if (Math.abs(b.alt - a.alt) > VF + (Math.abs(a.vr) + Math.abs(b.vr)) / 60 * L) continue;
+      for (let t = 0; t <= L; t += 5) {
+        const h = Math.hypot(dx + (b.vx - a.vx) * t, dy + (b.vy - a.vy) * t);
+        const v = Math.abs((b.alt + b.vz * t) - (a.alt + a.vz * t));
+        if (h < HN && v < VF) {
+          ALERTS.push({ a, b, t, h, v });
+          const lvl = t <= 30 ? 2 : 1;
+          ALERT_LEVEL.set(a.fi, Math.max(ALERT_LEVEL.get(a.fi) || 0, lvl));
+          ALERT_LEVEL.set(b.fi, Math.max(ALERT_LEVEL.get(b.fi) || 0, lvl));
+          break;
+        }
+      }
+    }
+  }
+  ALERTS.sort((p, q) => p.t - q.t);
+}
+
+// ----------------------------------------------------------------- drawing
+function colorFor(a, mode) {
+  if (mode === 'phase') return a.vr >= 300 ? '#6bf08a' : (a.vr <= -300 ? '#ffb454' : '#7fd6ff');
+  if (mode === 'none') return '#a8e6ff';
+  const h = 195 + clamp(a.alt / 42000, 0, 1) * 130;
+  return 'hsl(' + h.toFixed(0) + ',88%,64%)';
+}
+const wx = x => S.W / 2 + (x - S.vcx) * S.scale;
+const wy = y => S.H / 2 - (y - S.vcy) * S.scale;
+
+function niceStep(minNm) {
+  const c = [0.5, 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000];
+  for (const v of c) if (v >= minNm) return v;
+  return 5000;
+}
+
+function drawRings() {
+  const ring = niceStep(110 / S.scale);
+  const corners = [[0, 0], [S.W, 0], [0, S.H], [S.W, S.H]].map(p => {
+    const x = (p[0] - S.W / 2) / S.scale + S.vcx, y = -(p[1] - S.H / 2) / S.scale + S.vcy;
+    return Math.hypot(x, y);
+  });
+  const maxR = Math.max(...corners);
+  ctx.lineWidth = 1; ctx.font = '10px ui-monospace, Menlo, Consolas, monospace'; ctx.textBaseline = 'middle';
+  const cx = wx(0), cy = wy(0);
+  const count = Math.min(40, Math.ceil(maxR / ring));
+  for (let k = 1; k <= count; k++) {
+    const rad = k * ring * S.scale;
+    ctx.strokeStyle = 'rgba(70,120,140,0.35)';
+    ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
+    const lx = cx + rad * 0.7071, ly = cy - rad * 0.7071;
+    if (lx > 0 && lx < S.W && ly > 0 && ly < S.H) {
+      ctx.fillStyle = 'rgba(120,180,200,0.7)'; ctx.fillText(k * ring + ' NM', lx + 3, ly);
+    }
+  }
+  ctx.strokeStyle = 'rgba(70,120,140,0.5)';
+  ctx.beginPath(); ctx.moveTo(cx - 8, cy); ctx.lineTo(cx + 8, cy); ctx.moveTo(cx, cy - 8); ctx.lineTo(cx, cy + 8); ctx.stroke();
+}
+
+function drawGeo() {
+  if (!GEO.length) return;
+  ctx.strokeStyle = 'rgba(120,150,120,0.55)'; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (const g of GEO) {
+    const p = g.pts;
+    for (let i = 0; i < p.length; i += 2) {
+      const x = wx(p[i]), y = wy(p[i + 1]);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+  }
+  ctx.stroke();
+}
+
+function drawScaleBar() {
+  const nm = niceStep(90 / S.scale), px = nm * S.scale, x = 14, y = S.H - 16;
+  ctx.strokeStyle = '#9fb7c6'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + px, y); ctx.moveTo(x, y - 4); ctx.lineTo(x, y + 4);
+  ctx.moveTo(x + px, y - 4); ctx.lineTo(x + px, y + 4); ctx.stroke();
+  ctx.fillStyle = '#9fb7c6'; ctx.font = '11px ui-monospace, Menlo, Consolas, monospace'; ctx.textBaseline = 'bottom';
+  ctx.fillText(nm + ' NM', x, y - 6);
+}
+
+function drawSelectedPath(a) {
+  const fi = a.fi, s0 = D.FS[fi], n = D.FN[fi], stride = Math.max(1, Math.floor(n / 500));
+  ctx.lineWidth = 2.2; ctx.setLineDash([]);
+  ctx.strokeStyle = '#38d6ff';
+  ctx.beginPath();
+  for (let k = 0; k <= a.i; k += stride) { const r = s0 + k; const x = wx(D.PX[r]), y = wy(D.PY[r]); if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+  ctx.lineTo(wx(a.x), wy(a.y)); ctx.stroke();
+  ctx.strokeStyle = '#ffb020'; ctx.setLineDash([7, 5]);
+  ctx.beginPath(); ctx.moveTo(wx(a.x), wy(a.y));
+  for (let k = a.i + 1; k < n; k += stride) { const r = s0 + k; ctx.lineTo(wx(D.PX[r]), wy(D.PY[r])); }
+  ctx.lineTo(wx(D.PX[s0 + n - 1]), wy(D.PY[s0 + n - 1])); ctx.stroke();
+  ctx.setLineDash([]);
+  // minute ticks with time labels every five minutes
+  ctx.font = '10px ui-monospace, Menlo, Consolas, monospace'; ctx.textBaseline = 'middle';
+  for (let k = 0; k < n; k++) {
+    const t = D.FT0[fi] + k * S.step;
+    if (Math.round(t) % 60 !== 0) continue;
+    const r = s0 + k, x = wx(D.PX[r]), y = wy(D.PY[r]), past = k <= a.i;
+    ctx.fillStyle = past ? '#38d6ff' : '#ffb020';
+    ctx.beginPath(); ctx.arc(x, y, 2.6, 0, Math.PI * 2); ctx.fill();
+    if ((Math.round(t) / 60) % 5 === 0) ctx.fillText(fmtHM(t), x + 6, y - 6);
+  }
+  // start / end markers
+  const rs = s0, re = s0 + n - 1;
+  ctx.strokeStyle = '#38d6ff'; ctx.lineWidth = 1.5;
+  ctx.strokeRect(wx(D.PX[rs]) - 4, wy(D.PY[rs]) - 4, 8, 8);
+  ctx.strokeStyle = '#ffb020';
+  ctx.beginPath(); ctx.arc(wx(D.PX[re]), wy(D.PY[re]), 5, 0, Math.PI * 2); ctx.stroke();
+}
+
+function drawLabel(a, cfg, col, isSel) {
+  const mode = isSel ? 'full' : cfg.labels;
+  if (mode === 'off') return;
+  const fl = flText(a.alt), call = D.call[a.fi];
+  const lines = [call, fl + trendOf(a.vr) + ' ' + Math.round(a.gs)];
+  if (mode === 'full') lines.push((D.type[a.fi] || '----') + ' ' + (a.sq || '----'));
+  const lvl = ALERT_LEVEL.get(a.fi) || 0, emerg = a.sq && EMERG[a.sq];
+  const blink = Math.floor(performance.now() / 450) % 2 === 0;
+  let tc = col; if (lvl === 2) tc = '#ff5a5a'; else if (lvl === 1) tc = '#ffb020';
+  if (emerg) tc = blink ? '#ff3b3b' : '#ffffff';
+  ctx.font = '11px ui-monospace, Menlo, Consolas, monospace'; ctx.textBaseline = 'top';
+  let w = 0; for (const l of lines) w = Math.max(w, ctx.measureText(l).width);
+  const lh = 12.5, h = lines.length * lh, x = a.sx + 16, y = a.sy - h - 10;
+  ctx.strokeStyle = tc; ctx.globalAlpha = 0.6; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(a.sx + 4, a.sy - 4); ctx.lineTo(x - 2, y + h); ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = isSel ? 'rgba(10,30,45,0.85)' : 'rgba(8,16,22,0.55)';
+  ctx.fillRect(x - 3, y - 2, w + 6, h + 3);
+  if (isSel) { ctx.strokeStyle = '#ffffff'; ctx.strokeRect(x - 3, y - 2, w + 6, h + 3); }
+  ctx.fillStyle = tc;
+  lines.forEach((l, i) => ctx.fillText(l, x, y + i * lh));
+}
+
+function render() {
+  const cfg = settings();
+  const g = ctx;
+  g.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
+  g.fillStyle = '#081018'; g.fillRect(0, 0, S.W, S.H);
+  if (!S.ready) return;
+
+  computeVisible(cfg);
+  const nowMs = performance.now();
+  if (nowMs - lastSlow > 450) { computeSTCA(cfg); slowPanels(cfg); lastSlow = nowMs; }
+
+  let selA = null;
+  if (S.sel >= 0) selA = VIS.find(a => a.fi === S.sel) || sample(S.sel, S.now);
+  if (cfg.follow && selA) { S.vcx = selA.x; S.vcy = selA.y; }
+
+  if (cfg.rings) drawRings();
+  drawGeo();
+  drawScaleBar();
+  if (selA) drawSelectedPath(selA);
+
+  // alert links
+  if (cfg.stca) {
+    g.lineWidth = 1.4; g.setLineDash([4, 4]);
+    for (const al of ALERTS) {
+      g.strokeStyle = al.t <= 30 ? 'rgba(255,90,90,0.9)' : 'rgba(255,176,32,0.85)';
+      g.beginPath(); g.moveTo(wx(al.a.x), wy(al.a.y)); g.lineTo(wx(al.b.x), wy(al.b.y)); g.stroke();
+    }
+    g.setLineDash([]);
+  }
+
+  const dimOthers = cfg.dim && selA;
+  for (const a of VIS) {
+    a.sx = wx(a.x); a.sy = wy(a.y);
+    if (a.sx < -40 || a.sx > S.W + 40 || a.sy < -40 || a.sy > S.H + 40) continue;
+    const isSel = a.fi === S.sel, col = colorFor(a, cfg.color);
+    const inFilter = true;
+    g.globalAlpha = dimOthers && !isSel ? 0.28 : 1;
+    // history trail
+    if (cfg.trails) {
+      const dots = 6, ds = Math.max(1, Math.round(cfg.trailSec / dots / S.step));
+      for (let k = 1; k <= dots; k++) {
+        const idx = a.i - k * ds; if (idx < 0) break;
+        const r = D.FS[a.fi] + idx;
+        g.fillStyle = col; g.globalAlpha = (dimOthers && !isSel ? 0.28 : 1) * (1 - k / (dots + 1)) * 0.8;
+        g.beginPath(); g.arc(wx(D.PX[r]), wy(D.PY[r]), 1.8, 0, Math.PI * 2); g.fill();
+      }
+      g.globalAlpha = dimOthers && !isSel ? 0.28 : 1;
+    }
+    // speed vector
+    if (cfg.vec > 0) {
+      const d = a.gs * cfg.vec / 60 * S.scale, th = a.trk * D2R;
+      g.strokeStyle = col; g.lineWidth = 1; g.beginPath(); g.moveTo(a.sx, a.sy);
+      g.lineTo(a.sx + Math.sin(th) * d, a.sy - Math.cos(th) * d); g.stroke();
+    }
+    // symbol
+    const lvl = ALERT_LEVEL.get(a.fi) || 0;
+    g.fillStyle = lvl === 2 ? '#ff5a5a' : (lvl === 1 ? '#ffb020' : col);
+    g.beginPath(); g.moveTo(a.sx, a.sy - 5); g.lineTo(a.sx + 5, a.sy); g.lineTo(a.sx, a.sy + 5); g.lineTo(a.sx - 5, a.sy); g.closePath(); g.fill();
+    if (isSel) { g.strokeStyle = '#ffffff'; g.lineWidth = 1.5; g.beginPath(); g.arc(a.sx, a.sy, 10, 0, Math.PI * 2); g.stroke(); }
+    if (lvl === 2) { g.strokeStyle = '#ff5a5a'; g.lineWidth = 1.5; g.beginPath(); g.arc(a.sx, a.sy, 13, 0, Math.PI * 2); g.stroke(); }
+    drawLabel(a, cfg, col, isSel);
+  }
+  g.globalAlpha = 1;
+
+  // clock and slider
+  $('clock').textContent = fmtDate(S.now) + ' ' + fmtClock(S.now) + ' UTC';
+  $('timeLabel').textContent = fmtClock(S.now);
+  const sl = $('timeSlider'); if (document.activeElement !== sl) sl.value = Math.round(S.now - S.tMin);
+}
+
+// -------------------------------------------------------------- side panels
+function slowPanels(cfg) {
+  // alerts + emergencies banner
+  const hud = $('hudAlert'); const parts = [];
+  const emerg = VIS.filter(a => a.sq && EMERG[a.sq]);
+  emerg.forEach(a => parts.push('<span class="chip bad">' + esc(D.call[a.fi]) + ' SQUAWK ' + a.sq + ' ' + EMERG[a.sq] + '</span>'));
+  if (cfg.stca && ALERTS.length) parts.push('<span class="chip bad">STCA ' + ALERTS.length + '</span>');
+  hud.innerHTML = parts.join('');
+  $('alertCount').textContent = cfg.stca ? ALERTS.length : 'off';
+  const al = $('alertList');
+  if (!cfg.stca) al.innerHTML = '<div class="muted">Conflict alert is off.</div>';
+  else if (!ALERTS.length) al.innerHTML = '<div class="muted">No predicted conflicts.</div>';
+  else al.innerHTML = ALERTS.slice(0, 40).map(x =>
+    '<button class="row ' + (x.t <= 30 ? 'red' : 'amber') + '" data-fi="' + x.a.fi + '"><b>' + esc(D.call[x.a.fi]) + ' / ' +
+    esc(D.call[x.b.fi]) + '</b><span>in ' + Math.round(x.t) + ' s – ' + x.h.toFixed(1) + ' NM / ' + Math.round(x.v) + ' ft</span></button>').join('');
+  // list
+  $('listCount').textContent = VIS.length;
+  const rows = VIS.slice().sort((p, q) => D.call[p.fi] < D.call[q.fi] ? -1 : 1).slice(0, 150);
+  $('list').innerHTML = rows.map(a =>
+    '<button class="row ' + (a.fi === S.sel ? 'sel' : '') + '" data-fi="' + a.fi + '"><b>' + esc(D.call[a.fi]) + '</b><span>' +
+    flText(a.alt) + trendOf(a.vr) + ' ' + Math.round(a.gs) + ' kt ' + esc(D.type[a.fi] || '') + '</span></button>').join('') +
+    (VIS.length > 150 ? '<div class="muted">… ' + (VIS.length - 150) + ' more (narrow the filters)</div>' : '');
+}
+
+function updateDetails() {
+  if (!S.ready || S.sel < 0) return;
+  const a = sample(S.sel, S.now) || (() => { const fi = S.sel, r = D.FS[fi] + D.FN[fi] - 1; return null; })();
+  if (!a) { return; }
+  const fi = a.fi, set = (id, v) => { $(id).textContent = v; };
+  set('dCall', D.call[fi]); set('dIcao', D.icao[fi].toUpperCase()); set('dReg', D.reg[fi] || '----');
+  set('dType', D.type[fi] || '----');
+  const cat = D.cat[fi]; const wtc = { A1: 'Light', A2: 'Small', A3: 'Large', A4: 'High vortex (B757)', A5: 'Heavy', A7: 'Rotorcraft' }[cat];
+  set('dCat', cat ? cat + (wtc ? ' – ' + wtc : '') : '----');
+  const sq = a.sq || '----'; set('dSq', EMERG[a.sq] ? sq + ' – ' + EMERG[a.sq] : sq);
+  $('dSq').classList.toggle('bad', !!EMERG[a.sq]);
+  set('dAlt', Math.round(a.alt).toLocaleString() + ' ft  (' + flText(a.alt) + ')');
+  set('dVr', (a.vr >= 0 ? '+' : '') + Math.round(a.vr) + ' ft/min ' + trendOf(a.vr));
+  set('dGs', Math.round(a.gs) + ' kt');
+  set('dTrk', pad(Math.round(a.trk) % 360, 3) + '°');
+  set('dPhase', phaseOf(a.vr, a.alt));
+  set('dPos', fmtLat(a.lat) + ' ' + fmtLon(a.lon));
+  const rng = Math.hypot(a.x, a.y), brg = (Math.atan2(a.x, a.y) / D2R + 360) % 360;
+  set('dRange', rng.toFixed(1) + ' NM / ' + pad(Math.round(brg) % 360, 3) + '° from centre');
+  const t0 = D.FT0[fi], t1 = t0 + (D.FN[fi] - 1) * S.step;
+  set('dTime', fmtClock(t0) + ' → ' + fmtClock(t1) + ' UTC  (' + Math.round((S.now - t0) / 60) + ' min in, ' + Math.max(0, Math.round((t1 - S.now) / 60)) + ' min left)');
+  set('dQual', (D.IQ[fi] * 100).toFixed(0) + '% reconstructed samples' + (a.interp ? ' – this point is interpolated' : ''));
+  drawProfile(a);
+}
+
+function drawProfile(a) {
+  const w = prof.clientWidth || 280, h = 96, d = Math.min(window.devicePixelRatio || 1, 2);
+  if (prof.width !== Math.round(w * d)) { prof.width = Math.round(w * d); prof.height = Math.round(h * d); }
+  const g = pctx; g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+  g.fillStyle = '#0a141c'; g.fillRect(0, 0, w, h);
+  const fi = a.fi, n = D.FN[fi], s0 = D.FS[fi];
+  let lo = 1e9, hi = -1e9;
+  for (let k = 0; k < n; k++) { const v = D.ALT[s0 + k]; if (v < lo) lo = v; if (v > hi) hi = v; }
+  if (hi - lo < 1000) { hi += 500; lo -= 500; }
+  const L = 34, R = 6, T = 8, B = 16, pw = w - L - R, ph = h - T - B;
+  const X = k => L + pw * k / (n - 1), Y = v => T + ph * (1 - (v - lo) / (hi - lo));
+  g.strokeStyle = 'rgba(120,150,170,0.25)'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(L, T); g.lineTo(L, T + ph); g.lineTo(L + pw, T + ph); g.stroke();
+  g.fillStyle = '#8fa6b6'; g.font = '10px ui-monospace, Menlo, Consolas, monospace'; g.textBaseline = 'middle';
+  g.fillText(flText(hi), 2, T + 4); g.fillText(flText(lo), 2, T + ph - 2);
+  g.textBaseline = 'top'; g.fillText(fmtHM(D.FT0[fi]), L, h - 12);
+  const endT = fmtHM(D.FT0[fi] + (n - 1) * S.step); g.fillText(endT, w - R - g.measureText(endT).width, h - 12);
+  const stride = Math.max(1, Math.floor(n / 300));
+  const path = (k0, k1, col, dash) => {
+    g.strokeStyle = col; g.lineWidth = 2; g.setLineDash(dash); g.beginPath();
+    for (let k = k0; k <= k1; k += stride) { const x = X(k), y = Y(D.ALT[s0 + k]); if (k === k0) g.moveTo(x, y); else g.lineTo(x, y); }
+    g.stroke(); g.setLineDash([]);
+  };
+  path(0, Math.min(n - 1, a.i), '#38d6ff', []);
+  path(Math.min(n - 1, a.i), n - 1, '#ffb020', [5, 3]);
+  const cx = L + pw * ((S.now - D.FT0[fi]) / S.step) / (n - 1);
+  g.fillStyle = '#ffffff'; g.beginPath(); g.arc(clamp(cx, L, L + pw), Y(a.alt), 3.5, 0, Math.PI * 2); g.fill();
+}
+
+function selectFlight(fi) {
+  S.sel = fi;
+  const has = fi >= 0;
+  $('selectedBody').hidden = !has; $('noSel').hidden = has;
+  if (has) { $('selbox').open = true; updateDetails(); }
+  slowPanels(settings()); dirty();
+}
+
+// ---------------------------------------------------------------- controls
+function setPlaying(p) {
+  S.playing = !!p; $('btnPlay').textContent = S.playing ? '⏸' : '▶';
+  $('btnPlay').setAttribute('aria-label', S.playing ? 'Pause' : 'Play'); dirty();
+}
+function seek(t) { S.now = clamp(t, S.tMin, S.tMax); dirty(); }
+
+let last = performance.now();
+function frame(ts) {
+  const dt = Math.min(0.25, (ts - last) / 1000); last = ts;
+  if (S.playing && S.ready) {
+    S.now += dt * S.speed;
+    if (S.now >= S.tMax) { if ($('optLoop').checked) S.now = S.tMin; else { S.now = S.tMax; setPlaying(false); } }
+    S.dirty = true;
+  }
+  if (S.dirty) { S.dirty = false; try { render(); if (S.ready && S.sel >= 0 && ts - (frame.lastDet || 0) > 120) { frame.lastDet = ts; updateDetails(); } } catch (e) { console.error(e); status('Display error: ' + e.message, true); } }
+  requestAnimationFrame(frame);
+}
+
+function resize() {
+  const st = $('stage'), r = st.getBoundingClientRect();
+  S.dpr = Math.min(window.devicePixelRatio || 1, 2);
+  S.W = Math.max(200, Math.floor(r.width)); S.H = Math.max(200, Math.floor(r.height));
+  canvas.width = Math.round(S.W * S.dpr); canvas.height = Math.round(S.H * S.dpr);
+  canvas.style.width = S.W + 'px'; canvas.style.height = S.H + 'px';
+  dirty();
+}
+
+function zoomAt(sx, sy, f) {
+  const wxp = (sx - S.W / 2) / S.scale + S.vcx, wyp = -(sy - S.H / 2) / S.scale + S.vcy;
+  S.scale = clamp(S.scale * f, 0.02, 400);
+  S.vcx = wxp - (sx - S.W / 2) / S.scale; S.vcy = wyp + (sy - S.H / 2) / S.scale; dirty();
+}
+
+function pickAt(sx, sy) {
+  let best = -1, bd = 18 * 18;
+  for (const a of VIS) { const d = (a.sx - sx) ** 2 + (a.sy - sy) ** 2; if (d < bd) { bd = d; best = a.fi; } }
+  return best;
+}
+
+// pointer handling: drag = pan, two fingers = pinch zoom, tap = select
+const ptrs = new Map(); let moved = 0, pinch0 = 0;
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, { x: e.offsetX, y: e.offsetY }); moved = 0;
+  if (ptrs.size === 2) { const [p, q] = [...ptrs.values()]; pinch0 = Math.hypot(p.x - q.x, p.y - q.y); }
+});
+canvas.addEventListener('pointermove', e => {
+  const p = ptrs.get(e.pointerId);
+  if (S.ready) {
+    const x = (e.offsetX - S.W / 2) / S.scale + S.vcx, y = -(e.offsetY - S.H / 2) / S.scale + S.vcy;
+    const ll = unproject(x, y, S.center);
+    $('hudCursor').textContent = 'RNG ' + Math.hypot(x, y).toFixed(1) + ' NM  BRG ' +
+      pad(Math.round((Math.atan2(x, y) / D2R + 360) % 360) % 360, 3) + '°  ' + fmtLat(ll[0]) + ' ' + fmtLon(ll[1]);
+  }
+  if (!p) return;
+  if (ptrs.size === 1) {
+    const dx = e.offsetX - p.x, dy = e.offsetY - p.y; moved += Math.abs(dx) + Math.abs(dy);
+    if (moved > 4) { S.vcx -= dx / S.scale; S.vcy += dy / S.scale; $('optFollow').checked = false; dirty(); }
+  } else if (ptrs.size === 2) {
+    ptrs.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+    const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinch0 > 0) { zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / pinch0); } pinch0 = d; moved = 99;
+  }
+  ptrs.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+});
+function endPtr(e) {
+  const wasTap = ptrs.size === 1 && moved <= 4;
+  ptrs.delete(e.pointerId);
+  if (wasTap && S.ready && e.type === 'pointerup') { const fi = pickAt(e.offsetX, e.offsetY); selectFlight(fi); }
+}
+canvas.addEventListener('pointerup', endPtr);
+canvas.addEventListener('pointercancel', endPtr);
+canvas.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.offsetX, e.offsetY, e.deltaY < 0 ? 1.18 : 1 / 1.18); }, { passive: false });
+canvas.addEventListener('dblclick', e => zoomAt(e.offsetX, e.offsetY, 2));
+
+$('zin').onclick = () => zoomAt(S.W / 2, S.H / 2, 1.4);
+$('zout').onclick = () => zoomAt(S.W / 2, S.H / 2, 1 / 1.4);
+$('zfit').onclick = () => fitView();
+$('btnPlay').onclick = () => { if (!S.ready) return; if (S.now >= S.tMax) S.now = S.tMin; setPlaying(!S.playing); };
+$('btnBack').onclick = () => seek(S.now - 60);
+$('btnFwd').onclick = () => seek(S.now + 60);
+$('speed').onchange = e => { S.speed = Number(e.target.value); };
+$('timeSlider').oninput = e => seek(S.tMin + Number(e.target.value));
+$('btnClear').onclick = () => selectFlight(-1);
+$('btnCentre').onclick = () => { const a = S.sel >= 0 && sample(S.sel, S.now); if (a) { S.vcx = a.x; S.vcy = a.y; dirty(); } };
+$('btnReset').onclick = () => { $('flMin').value = 0; $('flMax').value = 600; $('flMinN').value = 0; $('flMaxN').value = 600; $('textFilter').value = ''; flLabel(); dirty(); };
+['optTrail', 'optRings', 'optDim', 'optStca', 'optFollow', 'labelMode', 'colorMode', 'trailSec', 'vecMin', 'stcaLook', 'stcaH', 'stcaV', 'textFilter']
+  .forEach(id => { $(id).addEventListener('input', () => { lastSlow = 0; dirty(); }); $(id).addEventListener('change', () => { lastSlow = 0; dirty(); }); });
+function flLabel() { $('flText').textContent = 'FL' + pad($('flMin').value, 3) + ' – FL' + pad($('flMax').value, 3); }
+function bindFl(rangeId, numId) {
+  $(rangeId).addEventListener('input', () => { $(numId).value = $(rangeId).value; flLabel(); lastSlow = 0; dirty(); });
+  $(numId).addEventListener('input', () => { const v = clamp(Number($(numId).value) || 0, 0, 600); $(rangeId).value = v; flLabel(); lastSlow = 0; dirty(); });
+}
+bindFl('flMin', 'flMinN'); bindFl('flMax', 'flMaxN'); flLabel();
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('button.row');
+  if (b && b.dataset.fi !== undefined) { selectFlight(Number(b.dataset.fi)); }
+});
+document.addEventListener('keydown', e => {
+  if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.type !== 'range') return;
+  if (e.code === 'Space') { e.preventDefault(); $('btnPlay').click(); }
+  else if (e.key === 'ArrowLeft') seek(S.now - (e.shiftKey ? 60 : 10));
+  else if (e.key === 'ArrowRight') seek(S.now + (e.shiftKey ? 60 : 10));
+  else if (e.key === '+' || e.key === '=') $('zin').click();
+  else if (e.key === '-') $('zout').click();
+  else if (e.key === 'Escape') selectFlight(-1);
+});
+
+// ------------------------------------------------------------ file loading
+$('file').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { await loadParquetBuffer(await f.arrayBuffer(), f.name); }
+  catch (err) { console.error(err); status(String(err.message || err), true); }
+  e.target.value = '';
+});
+$('btnDemo').onclick = () => { try { buildDemo(); } catch (err) { status(String(err.message || err), true); } };
+$('mapfile').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { loadGeo(JSON.parse(await f.text())); } catch (err) { status('Map file error: ' + err.message, true); }
+  e.target.value = '';
+});
+function loadGeo(gj) {
+  const lines = [];
+  const addRing = ring => { const p = new Float32Array(ring.length * 2); ring.forEach((c, i) => { const q = project(c[1], c[0], S.center); p[2 * i] = q[0]; p[2 * i + 1] = q[1]; }); lines.push({ pts: p }); };
+  const walk = g => {
+    if (!g) return;
+    if (g.type === 'FeatureCollection') g.features.forEach(f => walk(f.geometry));
+    else if (g.type === 'Feature') walk(g.geometry);
+    else if (g.type === 'GeometryCollection') g.geometries.forEach(walk);
+    else if (g.type === 'LineString') addRing(g.coordinates);
+    else if (g.type === 'MultiLineString') g.coordinates.forEach(addRing);
+    else if (g.type === 'Polygon') g.coordinates.forEach(addRing);
+    else if (g.type === 'MultiPolygon') g.coordinates.forEach(pg => pg.forEach(addRing));
+  };
+  if (!S.ready) throw new Error('open a flights file first so the map can be placed');
+  walk(gj); GEO = lines; status('Map outline loaded: ' + lines.length + ' lines.'); dirty();
+}
+
+// ------------------------------------------------------------------- start
+if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe($('stage')); else window.addEventListener('resize', resize);
+resize();
+requestAnimationFrame(frame);
+
+window.__atc = { S, loadParquetBuffer, buildDemo, selectFlight, computeVisible, computeSTCA, settings, render,
+                 get D() { return D; }, get VIS() { return VIS; }, get ALERTS() { return ALERTS; }, loadGeo, seek, setPlaying };
+})();
+</script>
+</body>
+</html>

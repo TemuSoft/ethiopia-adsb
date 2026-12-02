@@ -13,6 +13,7 @@ Install:   pip install requests pandas pyarrow
 Run:       python scrape_adsblol_ethiopia.py --start 2024-01-01 --out data
 Try first: python scrape_adsblol_ethiopia.py --start 2025-03-05 --end 2025-03-05
 Merge:     python scrape_adsblol_ethiopia.py --merge-only --out data
+Iceland:   python scrape_adsblol_ethiopia.py --bbox -25 63 -13 67 --prefix iceland
 
 Set GITHUB_TOKEN (any free GitHub personal access token, no scopes needed)
 to avoid the low unauthenticated API rate limit.
@@ -39,7 +40,8 @@ API = "https://api.github.com"
 DEFAULT_BBOX = (33.0, 3.0, 48.0, 15.5)  # west, south, east, north
 TAG_RE = re.compile(r"^v(\d{4})\.(\d{2})\.(\d{2})-(.*)$")
 COLUMNS = ["icao", "reg", "type", "time", "lat", "lon", "alt_baro",
-           "on_ground", "gs", "track", "vrate", "alt_geom"]
+           "on_ground", "gs", "track", "vrate", "alt_geom",
+           "callsign", "squawk", "category"]
 
 
 # --------------------------------------------------------------------------
@@ -144,8 +146,16 @@ def parse_trace(data, bbox):
     if t0 is None or not trace:
         return []
     icao, reg, typ = d.get("icao"), d.get("r"), d.get("t")
+    callsign = squawk = category = None
     rows = []
     for p in trace:
+        # Some points carry an info dict (callsign, squawk, category).
+        # Remember the latest values so every kept row has them.
+        if len(p) > 8 and isinstance(p[8], dict):
+            info = p[8]
+            callsign = (info.get("flight") or "").strip() or callsign
+            squawk = info.get("squawk") or squawk
+            category = info.get("category") or category
         # readsb trace point: [sec_after_timestamp, lat, lon, alt_baro, gs,
         # track, flags, vrate, aircraft_obj, source, alt_geom, ...]
         lat, lon = p[1], p[2]
@@ -155,7 +165,8 @@ def parse_trace(data, bbox):
             rows.append((icao, reg, typ, t0 + p[0], lat, lon,
                          None if ground else alt, ground, p[4], p[5],
                          p[7] if len(p) > 7 else None,
-                         p[10] if len(p) > 10 else None))
+                         p[10] if len(p) > 10 else None,
+                         callsign, squawk, category))
     return rows
 
 
@@ -187,12 +198,12 @@ def save_day(rows, path):
 # --------------------------------------------------------------------------
 # Main
 # --------------------------------------------------------------------------
-def merge(out):
-    files = sorted(out.glob("eth_*.parquet"))
+def merge(out, prefix):
+    files = sorted(out.glob(f"{prefix}_????-??-??.parquet"))
     if not files:
         sys.exit("Nothing to merge.")
     df = pd.concat((pd.read_parquet(f) for f in files), ignore_index=True)
-    target = out / "ethiopia_all.parquet"
+    target = out / f"{prefix}-merged.parquet"
     df.to_parquet(target, index=False)
     print(f"Merged {len(files)} days, {len(df):,} points, "
           f"{df['icao'].nunique()} aircraft -> {target}")
@@ -207,13 +218,15 @@ def main():
     ap.add_argument("--bbox", nargs=4, type=float, default=DEFAULT_BBOX,
                     metavar=("W", "S", "E", "N"))
     ap.add_argument("--retries", type=int, default=3)
+    ap.add_argument("--prefix", default="eth",
+                    help="output file name prefix, e.g. iceland")
     ap.add_argument("--merge-only", action="store_true")
     args = ap.parse_args()
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     if args.merge_only:
-        return merge(out)
+        return merge(out, args.prefix)
 
     start = dt.date.fromisoformat(args.start)
     end = dt.date.fromisoformat(args.end)
@@ -231,7 +244,7 @@ def main():
     day, failed = start, []
     while day <= end:
         key = day.isoformat()
-        target = out / f"eth_{key}.parquet"
+        target = out / f"{args.prefix}_{key}.parquet"
         if target.exists():
             day += dt.timedelta(days=1)
             continue
