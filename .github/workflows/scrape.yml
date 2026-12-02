@@ -1,45 +1,33 @@
-name: Scrape adsb.lol by area
+name: Scrape adsb.lol Ethiopia
 
 on:
   workflow_dispatch:
     inputs:
-      area:
-        description: 'Country or place name (e.g. Iceland), or 4 numbers: west south east north'
-        required: true
-        default: "Iceland"
       start:
         description: "Start date (YYYY-MM-DD)"
         required: true
         default: "2025-03-05"
       end:
-        description: "End date (YYYY-MM-DD), leave empty for today"
-        required: false
+        description: "End date (YYYY-MM-DD)"
+        required: true
         default: "2025-03-07"
       chunk_days:
         description: "Days per job (keep each job under ~5 hours)"
         required: true
         default: "3"
-      margin:
-        description: "Extra degrees added around a named area"
-        required: false
-        default: "1"
 
 jobs:
   plan:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.make.outputs.matrix }}
-      bbox: ${{ steps.make.outputs.bbox }}
-      prefix: ${{ steps.make.outputs.prefix }}
     steps:
       - uses: actions/checkout@v4
       - id: make
         env:
-          AREA: ${{ inputs.area }}
           START: ${{ inputs.start }}
           END: ${{ inputs.end }}
           CHUNK: ${{ inputs.chunk_days }}
-          MARGIN: ${{ inputs.margin }}
         run: python3 plan_chunks.py
 
   scrape:
@@ -56,24 +44,21 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install requests pandas pyarrow
-      - name: Download, filter to the area, save Parquet
+      - name: Download, filter to Ethiopia, save Parquet
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BBOX: ${{ needs.plan.outputs.bbox }}
-          PREFIX: ${{ needs.plan.outputs.prefix }}
         run: >
           python scrape_adsblol_ethiopia.py
           --start ${{ matrix.start }} --end ${{ matrix.end }} --out data
-          --bbox $BBOX --prefix $PREFIX
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ needs.plan.outputs.prefix }}-${{ matrix.start }}
-          path: data/${{ needs.plan.outputs.prefix }}_*.parquet
+          name: eth-${{ matrix.start }}
+          path: data/eth_*.parquet
           if-no-files-found: ignore
 
   merge:
-    needs: [plan, scrape]
+    needs: scrape
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -84,14 +69,11 @@ jobs:
       - run: pip install requests pandas pyarrow
       - uses: actions/download-artifact@v4
         with:
-          pattern: ${{ needs.plan.outputs.prefix }}-*
+          pattern: eth-*
           path: data
           merge-multiple: true
-      - name: Merge all days into one file
-        env:
-          PREFIX: ${{ needs.plan.outputs.prefix }}
-        run: python scrape_adsblol_ethiopia.py --merge-only --out data --prefix $PREFIX
+      - run: python scrape_adsblol_ethiopia.py --merge-only --out data
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ needs.plan.outputs.prefix }}-merged
-          path: data/${{ needs.plan.outputs.prefix }}-merged.parquet
+          name: ethiopia-all
+          path: data/ethiopia_all.parquet
